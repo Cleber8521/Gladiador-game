@@ -42,7 +42,14 @@ canvas.game-started{filter:blur(0) brightness(1) saturate(1);transform:scale(1)}
   background:repeating-conic-gradient(from 0deg at 50% 50%,rgba(255,255,255,0) 0 3deg,rgba(255,255,255,.32) 3.4deg 3.9deg,rgba(255,255,255,0) 4.4deg 8deg);
   -webkit-mask:radial-gradient(circle at center,transparent 40%,#000 88%);mask:radial-gradient(circle at center,transparent 40%,#000 88%)}
 body.playing,body.playing canvas{cursor:none!important}
+/* Cursor visível nos menus e interfaces; oculto somente durante o controle direto do jogo. */
+body.playing #menu-overlay,body.playing #menu-overlay *{cursor:auto!important}
+body.playing #menu-overlay button,body.playing #menu-overlay a{cursor:pointer!important}
+body.playing #pauseOverlay,body.playing #pauseOverlay *,body.playing #gameOverOverlay,body.playing #gameOverOverlay *{cursor:auto!important}
+body.playing #pauseOverlay button,body.playing #gameOverOverlay button{cursor:pointer!important}
 body.playing #soundToggle,body.playing #sensSlider{cursor:pointer!important}
+#audioUnlock{position:fixed;right:18px;top:16px;z-index:130;padding:10px 14px;border:2px solid #ffd21c;background:rgba(5,8,12,.9);color:#fff;font-weight:900;letter-spacing:1px;cursor:pointer;box-shadow:3px 3px #000}
+#audioUnlock.ok{border-color:#42d879;color:#8fffb0}
 /* ===== MENU ===== */
 #menu-overlay{
   position:fixed;inset:0;z-index:100;
@@ -263,7 +270,7 @@ body.cine #levelBanner{display:none!important}
 </style>
 </head>
 <body>
-<div id="menu-overlay">
+<button id="audioUnlock" type="button">🔊 ATIVAR SOM</button>\n<div id="menu-overlay">
   <div class="menu-panel">
     <div class="menu-title">SAGA DOS GLADIADORES</div>
     <div class="menu-subtitle">O LEGADO DO REI</div>
@@ -376,557 +383,145 @@ body.cine #levelBanner{display:none!important}
 import * as THREE from "three";
 
 /* =========================================================
-   ÁUDIO — sintetizado via Web Audio API (sem arquivos externos)
+   SISTEMA DE ÁUDIO RECONSTRUÍDO — Web Audio API
+   Música procedural original + efeitos sintetizados.
    ========================================================= */
 const Sound=(()=>{
-  let ctx=null;
-  let master=null;
-  let masterVolume=1;
-  let musicGain=null;
-  let sfxGain=null;
-  let muted=false;
-  let musicStarted=false;
-  let musicStarting=false;
-  let musicTimer=null;
+  let ctx=null,master=null,musicBus=null,sfxBus=null;
+  let masterVolume=.82,muted=false,musicStarted=false,musicStarting=false;
+  let musicTimer=null,nextNote=0,step=0,theme="menu",menuMode=true;
+  let noiseBuffer=null;
+  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+  const midi=n=>440*Math.pow(2,(n-69)/12);
 
   function ensureCtx(){
     if(ctx)return true;
-    const AudioContextClass=window.AudioContext||window.webkitAudioContext;
-    if(!AudioContextClass){
-      console.warn("Este navegador não oferece suporte à Web Audio API.");
-      return false;
-    }
-    try{ctx=new AudioContextClass();}catch(err){
-      console.error("Não foi possível inicializar o áudio:",err);
-      ctx=null;
-      return false;
-    }
-    master=ctx.createGain();
-    master.gain.value=1;
-    const comp=ctx.createDynamicsCompressor();
-    comp.threshold.value=-14;comp.knee.value=12;comp.ratio.value=5;comp.attack.value=.004;comp.release.value=.2;
-    master.connect(comp);comp.connect(ctx.destination);
-    musicGain=ctx.createGain();
-    musicGain.gain.value=.28;
-    musicGain.connect(master);
-    sfxGain=ctx.createGain();
-    sfxGain.gain.value=.75;
-    sfxGain.connect(master);
-    ctx.addEventListener("statechange",()=>{
-      if(ctx.state==="running"&&musicStarted){
-        if(!musicTimer)musicTimer=setInterval(scheduleMusic,40);
-        scheduleMusic();
-      }
-    });
-    return true;
+    const AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC){console.error("Web Audio API não disponível neste navegador.");return false;}
+    try{
+      ctx=new AC({latencyHint:"interactive"});
+      master=ctx.createGain();master.gain.value=muted?0:masterVolume;
+      const comp=ctx.createDynamicsCompressor();
+      comp.threshold.value=-18;comp.knee.value=18;comp.ratio.value=4;comp.attack.value=.008;comp.release.value=.22;
+      musicBus=ctx.createGain();musicBus.gain.value=.62;
+      sfxBus=ctx.createGain();sfxBus.gain.value=.8;
+      musicBus.connect(master);sfxBus.connect(master);master.connect(comp);comp.connect(ctx.destination);
+      ctx.addEventListener("statechange",()=>{
+        if(ctx.state==="running"&&musicStarted){
+          if(!musicTimer)musicTimer=setInterval(schedule,35);
+          schedule();
+        }
+      });
+      return true;
+    }catch(e){console.error("Falha ao criar o áudio:",e);ctx=null;return false;}
   }
-
-  // Deve ser chamado diretamente por uma interação real do jogador.
   function resume(){
     if(!ensureCtx())return Promise.resolve(false);
-    const unlock=ctx.state==="running"?Promise.resolve():ctx.resume();
-    return unlock.then(()=>{
-      if(master&&ctx.state==="running"){
+    let p=Promise.resolve();
+    if(ctx.state!=="running")p=ctx.resume();
+    return p.then(()=>{
+      if(ctx.state==="running"){
         master.gain.cancelScheduledValues(ctx.currentTime);
-        master.gain.setTargetAtTime(muted?0:masterVolume,ctx.currentTime,.02);
+        master.gain.setTargetAtTime(muted?0:masterVolume,ctx.currentTime,.035);
+        return true;
       }
-      return ctx.state==="running";
-    }).catch(err=>{
-      console.warn("O navegador ainda não liberou o áudio:",err);
       return false;
+    }).catch(e=>{console.warn("Áudio bloqueado pelo navegador:",e);return false;});
+  }
+  function envelope(g,t,a,d,peak){
+    g.gain.setValueAtTime(.0001,t);
+    g.gain.exponentialRampToValueAtTime(Math.max(.0002,peak),t+Math.max(.003,a));
+    g.gain.exponentialRampToValueAtTime(.0001,t+Math.max(.025,a+d));
+  }
+  function osc(t,f0,f1,dur,vol,wave="sawtooth",dest=sfxBus){
+    if(!ctx||ctx.state!="running")return;
+    try{
+      const o=ctx.createOscillator(),g=ctx.createGain();
+      o.type=wave;o.frequency.setValueAtTime(Math.max(20,f0),t);
+      if(f1!==f0)o.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t+dur);
+      envelope(g,t,.008,Math.max(.02,dur-.008),vol);
+      o.connect(g);g.connect(dest);o.start(t);o.stop(t+dur+.04);
+    }catch(e){console.warn("Efeito sonoro não pôde ser criado:",e);}
+  }
+  function noise(t,dur,vol,filterType="lowpass",freq=1800,dest=sfxBus){
+    if(!ctx||ctx.state!=="running")return;
+    try{
+      if(!noiseBuffer){const n=Math.floor(ctx.sampleRate*1.5);noiseBuffer=ctx.createBuffer(1,n,ctx.sampleRate);const a=noiseBuffer.getChannelData(0);for(let i=0;i<n;i++)a[i]=Math.random()*2-1;}
+      const s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain();
+      s.buffer=noiseBuffer;f.type=filterType;f.frequency.setValueAtTime(freq,t);f.frequency.exponentialRampToValueAtTime(Math.max(80,freq*.22),t+dur);
+      envelope(g,t,.004,dur,vol);s.connect(f);f.connect(g);g.connect(dest);s.start(t);s.stop(t+dur+.03);
+    }catch(e){console.warn("Ruído sonoro não pôde ser criado:",e);}
+  }
+  function now(){return ctx?ctx.currentTime+.012:0;}
+  function activate(){
+    // resume() é iniciado imediatamente durante o gesto do jogador (clique/tecla).
+    return resume().then(ok=>{
+      if(!ok)return false;
+      const t=now();osc(t,740,740,.12,.075,"sine");
+      startMusic();return true;
     });
   }
-
-  async function activate(){
-    if(!ensureCtx())return false;
-    try{
-      if(ctx.state!=="running")await ctx.resume();
-      if(ctx.state!=="running")return false;
-      master.gain.cancelScheduledValues(ctx.currentTime);
-      master.gain.setTargetAtTime(muted?0:masterVolume,ctx.currentTime,.02);
-      // Tom curto confirma que o navegador liberou a saída de áudio.
-      const t=ctx.currentTime+.025,osc=ctx.createOscillator(),g=ctx.createGain();
-      osc.type="sine";osc.frequency.setValueAtTime(660,t);
-      g.gain.setValueAtTime(.0001,t);
-      g.gain.exponentialRampToValueAtTime(.16,t+.025);
-      g.gain.exponentialRampToValueAtTime(.0001,t+.24);
-      osc.connect(g);g.connect(sfxGain);osc.start(t);osc.stop(t+.27);
-      await startMusic();
-      return true;
-    }catch(err){
-      console.error("Falha ao ativar o áudio do jogo:",err);
-      return false;
-    }
-  }
-
-  function setMuted(m){
-    muted=m;
-    if(master&&ctx)master.gain.setTargetAtTime(muted?0:masterVolume,ctx.currentTime,.05);
-  }
+  function setMuted(v){muted=!!v;if(master&&ctx)master.gain.setTargetAtTime(muted?0:masterVolume,ctx.currentTime,.04);}
   function toggleMuted(){setMuted(!muted);return muted;}
-  function setVolume(v){
-    masterVolume=THREE.MathUtils.clamp(v,0,1);
-    if(master)master.gain.setTargetAtTime(muted?0:masterVolume,ctx.currentTime,.04);
-  }
+  function setVolume(v){masterVolume=clamp(Number(v)||0,0,1);if(master&&ctx)master.gain.setTargetAtTime(muted?0:masterVolume,ctx.currentTime,.04);}
 
-  /* ---- ruído branco reutilizável ---- */
-  let noiseBuffer=null;
-  function getNoiseBuffer(){
-    if(noiseBuffer)return noiseBuffer;
-    const len=ctx.sampleRate*1.2;
-    noiseBuffer=ctx.createBuffer(1,len,ctx.sampleRate);
-    const data=noiseBuffer.getChannelData(0);
-    for(let i=0;i<len;i++)data[i]=Math.random()*2-1;
-    return noiseBuffer;
-  }
+  // Efeitos de combate e movimento
+  function shoot(){const t=now();osc(t,1250,210,.15,.13,"sawtooth");osc(t,2200,650,.09,.055,"square");noise(t,.075,.075,"highpass",5200);}
+  function hit(){const t=now();noise(t,.19,.16,"lowpass",1500);osc(t,145,48,.2,.2,"sine");osc(t+.025,760,260,.09,.055,"square");}
+  function damage(){const t=now();osc(t,210,52,.28,.22,"sawtooth");noise(t,.22,.13,"bandpass",900);osc(t+.02,105,42,.24,.18,"sine");}
+  function reload(){const t=now();[0,.14,.3].forEach((d,i)=>{noise(t+d,.055,.09,"bandpass",2600+i*350);osc(t+d,180+i*65,95,.07,.07,"square");});osc(t+.39,1050,1450,.13,.055,"triangle");}
+  function heatWarning(){const t=now();for(let i=0;i<3;i++)osc(t+i*.12,680,680,.065,.07,"square");}
+  function overheat(){const t=now();osc(t,390,72,.42,.16,"sawtooth");noise(t,.28,.09,"lowpass",700);}
+  function cooled(){const t=now();osc(t,320,880,.23,.1,"triangle");}
+  function jump(){const t=now();osc(t,180,680,.2,.09,"square");osc(t+.025,390,980,.16,.055,"triangle");}
+  function swing(){const t=now();noise(t,.2,.14,"bandpass",1900);osc(t,180,780,.17,.09,"sawtooth");}
+  function footstep(heavy=false){const t=now();osc(t,heavy?100:78,38,.16,heavy?.2:.12,"sine");noise(t,.09,heavy?.12:.07,"lowpass",heavy?650:420);}
+  function levelStart(){const t=now();[60,64,67,72,76].forEach((n,i)=>osc(t+i*.075,midi(n),midi(n),.13,.07,"triangle"));}
+  function levelComplete(){const t=now();[72,76,79,84,88].forEach((n,i)=>osc(t+i*.11,midi(n),midi(n),i===4?.38:.16,.075,"sine"));}
 
-  function envGain(node,t0,attack,hold,release,peak){
-    node.gain.setValueAtTime(0.0001,t0);
-    node.gain.exponentialRampToValueAtTime(peak,t0+attack);
-    node.gain.setValueAtTime(peak,t0+attack+hold);
-    node.gain.exponentialRampToValueAtTime(0.0001,t0+attack+hold+release);
-  }
-
-  /* ---- helpers de síntese ---- */
-  let _curve=null;
-  function distCurve(){
-    if(_curve)return _curve;
-    const n=1024,c=new Float32Array(n);
-    for(let i=0;i<n;i++){const x=i*2/n-1;c[i]=Math.tanh(x*6)*.9;}
-    return _curve=c;
-  }
-  let _mc=null;
-  function softCurve(){
-    if(_mc)return _mc;
-    const n=1024,c=new Float32Array(n);
-    for(let i=0;i<n;i++){const x=i*2/n-1;c[i]=Math.tanh(x*1.6)*.75;}
-    return _mc=c;
-  }
-  function noiseHit(t0,type,f0,f1,dur,peak,Q=1,dest=sfxGain){
-    const src=ctx.createBufferSource();src.buffer=getNoiseBuffer();
-    const f=ctx.createBiquadFilter();f.type=type;f.Q.value=Q;
-    f.frequency.setValueAtTime(f0,t0);f.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t0+dur);
-    const g=ctx.createGain();envGain(g,t0,.003,dur*.15,dur*.85,peak);
-    src.connect(f);f.connect(g);g.connect(dest);src.start(t0);src.stop(t0+dur+.05);
-  }
-  function tone(t0,type,f0,f1,dur,peak,dest=sfxGain,dist=false){
-    const o=ctx.createOscillator(),g=ctx.createGain();
-    o.type=type;o.frequency.setValueAtTime(f0,t0);o.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t0+dur);
-    envGain(g,t0,.003,dur*.12,dur*.88,peak);
-    if(dist){const w=ctx.createWaveShaper();w.curve=distCurve();o.connect(w);w.connect(g);}else o.connect(g);
-    g.connect(dest);o.start(t0);o.stop(t0+dur+.05);
-  }
-
-  /* ---- tiro (laser) ---- */
-  function shoot(){
-    if(!ctx)return;
-    const t0=ctx.currentTime;
-    tone(t0,"square",1900,320,.12,.2);tone(t0,"sawtooth",950,160,.14,.25);
-    noiseHit(t0,"highpass",5000,2500,.06,.25);tone(t0,"sine",180,60,.1,.5);
-  }
-
-  /* ---- acerto / explosão pequena ---- */
-  function hit(){
-    if(!ctx)return;
-    const t0=ctx.currentTime;
-    noiseHit(t0,"lowpass",6000,200,.3,.7);tone(t0,"sine",150,40,.28,.8);
-    tone(t0,"square",620,150,.09,.18);tone(t0+.04,"triangle",1250,1900,.07,.15);
-  }
-
-  function damage(){
-    if(!ctx)return;
-    const t0=ctx.currentTime;
-    tone(t0,"sawtooth",230,55,.28,.45,sfxGain,true);
-    noiseHit(t0,"bandpass",900,200,.22,.55,.8);
-    tone(t0,"sine",100,40,.25,.7);
-    tone(t0+.02,"square",1300,500,.08,.15);
-  }
-
-  function reload(){
-    if(!ctx)return;
-    const t0=ctx.currentTime;
-    noiseHit(t0,"bandpass",2500,1500,.05,.6,3);tone(t0,"square",180,90,.06,.35);
-    noiseHit(t0+.17,"bandpass",3200,2000,.05,.7,3);tone(t0+.17,"square",260,120,.06,.35);
-    tone(t0+.34,"triangle",1320,1320,.16,.25);tone(t0+.34,"sine",1980,1980,.12,.12);
-  }
-
-  function heatWarning(){
-    if(!ctx)return;
-    const t0=ctx.currentTime;
-    for(let i=0;i<2;i++){
-      const osc=ctx.createOscillator(),g=ctx.createGain(),nt=t0+i*.13;
-      osc.type="square";osc.frequency.value=720;
-      envGain(g,nt,.004,.035,.08,.16);
-      osc.connect(g);g.connect(sfxGain);
-      osc.start(nt);osc.stop(nt+.13);
-    }
-  }
-
-  function overheat(){
-    if(!ctx)return;
-    const t0=ctx.currentTime,osc=ctx.createOscillator(),g=ctx.createGain();
-    osc.type="sawtooth";
-    osc.frequency.setValueAtTime(420,t0);
-    osc.frequency.exponentialRampToValueAtTime(95,t0+.38);
-    envGain(g,t0,.01,.08,.32,.28);
-    osc.connect(g);g.connect(sfxGain);
-    osc.start(t0);osc.stop(t0+.42);
-  }
-
-  function cooled(){
-    if(!ctx)return;
-    const t0=ctx.currentTime,osc=ctx.createOscillator(),g=ctx.createGain();
-    osc.type="triangle";
-    osc.frequency.setValueAtTime(360,t0);
-    osc.frequency.exponentialRampToValueAtTime(820,t0+.2);
-    envGain(g,t0,.01,.04,.16,.2);
-    osc.connect(g);g.connect(sfxGain);
-    osc.start(t0);osc.stop(t0+.22);
-  }
-
-  /* ---- pulo ---- */
-  function jump(){
-    if(!ctx)return;
-    const t0=ctx.currentTime;
-    tone(t0,"square",260,780,.22,.2);tone(t0,"triangle",520,1560,.18,.14);
-  }
-
-  function swing(){
-    if(!ctx)return;
-    const t0=ctx.currentTime;
-    noiseHit(t0,"bandpass",400,4200,.22,.75,2.5);
-    tone(t0,"sawtooth",260,980,.2,.22,sfxGain,true);
-    tone(t0+.06,"sine",2200,1400,.18,.12);
-  }
-
-  /* ---- passo (robô) ---- */
-  function footstep(heavy){
-    if(!ctx)return;
-    const t0=ctx.currentTime;
-    tone(t0,"sine",heavy?95:80,38,.14,heavy?.7:.5);
-    noiseHit(t0,"lowpass",heavy?900:600,150,.09,heavy?.45:.3);
-    if(heavy||Math.random()<.5)tone(t0+.005,"square",heavy?420:330,200,.05,.08);
-  }
-
-  /* ---- transformação: sequência de cliques mecânicos + whirr ---- */
-  function levelComplete(){
-    if(!ctx)return;
-    const t0=ctx.currentTime;
-    [72,76,79,84,81,84,88].forEach((n,i)=>{const w=t0+i*.11,d=i===6?.6:.13;tone(w,"square",midi(n),midi(n),d,.17);tone(w,"triangle",midi(n-12),midi(n-12),d,.3);});
-    noiseHit(t0+.66,"highpass",5000,3500,.6,.22,.5);
-  }
-
-  /* ---- início de nível: aviso curto descendente ---- */
-  function levelStart(){
-    if(!ctx)return;
-    const t0=ctx.currentTime;
-    [67,72,76,79,84].forEach((n,i)=>tone(t0+i*.07,"square",midi(n),midi(n),.12,.16));
-    noiseHit(t0,"bandpass",400,4000,.35,.3,1.5);
-  }
-
-  /* ---- motor do veículo: loop contínuo, tom ligado à velocidade ---- */
-  /* ---- música original: rock acelerado estilo Sonic (guitarra distorcida, baixo, bateria e solo heroico), 150 BPM ---- */
-  const BPM=150,SIX=60/BPM/4;
-  const midi=n=>440*Math.pow(2,(n-69)/12);
-  let mBus=null,dBus=null,gBus=null,bBus=null,nextT=0,musicStep=0;
-  function musicBuses(){
-    if(mBus)return;
-    mBus=ctx.createGain();mBus.gain.value=.55;mBus.connect(musicGain);                  // solo
-    const d=ctx.createDelay(1),fb=ctx.createGain(),wet=ctx.createGain();                 // eco do solo
-    d.delayTime.value=SIX*3;fb.gain.value=.28;wet.gain.value=.22;
-    mBus.connect(d);d.connect(fb);fb.connect(d);d.connect(wet);wet.connect(musicGain);
-    dBus=ctx.createGain();dBus.gain.value=.8;dBus.connect(musicGain);                    // bateria
-    bBus=ctx.createGain();bBus.gain.value=.7;bBus.connect(musicGain);                    // baixo
-    const ws=ctx.createWaveShaper();ws.curve=distCurve();ws.oversample="2x";             // amplificador de guitarra
-    const lp=ctx.createBiquadFilter();lp.type="lowpass";lp.frequency.value=3400;lp.Q.value=.8;
-    gBus=ctx.createGain();gBus.gain.value=.3;
-    gBus.connect(ws);ws.connect(lp);lp.connect(musicGain);
-  }
-  /* guitarra: power chord (fundamental + quinta + oitava), serras sobrepostas passando pela distorção */
-  function gtr(t,root,len,vol,ring){
-    for(const [o,v] of [[0,1],[7,.8],[12,.9]]){
-      for(const det of ring?[-7,7]:[0]){
-        const c=ctx.createOscillator(),g=ctx.createGain();
-        c.type="sawtooth";c.frequency.value=midi(root+o);c.detune.value=det;
-        envGain(g,t,.004,len*(ring?.7:.4),len*(ring?.3:.35),vol*v*(ring?.6:1));
-        c.connect(g);g.connect(gBus);c.start(t);c.stop(t+len+.05);
+  // Quatro temas originais: menu, mundo aberto, missão e chefe.
+  const THEMES={
+    menu:{step:.42,notes:[72,76,79,76,74,77,81,77,69,72,76,72,67,71,74,71],roots:[45,41,48,43]},
+    normal:{step:.36,notes:[76,0,79,0,74,0,72,0,79,0,76,0,72,0,74,0],roots:[48,45,41,43]},
+    mission:{step:.125,notes:[69,0,72,74,76,0,74,72,69,0,76,79,81,0,79,76],roots:[45,41,43,40]},
+    boss:{step:.105,notes:[62,0,65,0,69,67,65,0,62,0,70,69,65,0,62,0],roots:[38,41,36,37]}
+  };
+  function schedule(){
+    if(!ctx||ctx.state!=="running"||!musicStarted)return;
+    const data=THEMES[theme]||THEMES.normal;
+    if(nextNote<ctx.currentTime-.25)nextNote=ctx.currentTime+.04;
+    while(nextNote<ctx.currentTime+.18){
+      const i=step%16,bar=Math.floor(step/16)%4,root=data.roots[bar];
+      const n=data.notes[i];
+      if(n){
+        osc(nextNote,midi(n),midi(n),data.step*.82,theme==="boss"?.035:.026,"triangle",musicBus);
+        osc(nextNote,midi(root-12),midi(root-12)*.98,data.step*.72,.055,"sine",musicBus);
       }
+      if(theme==="mission"||theme==="boss"){
+        if(i%4===0)osc(nextNote,theme==="boss"?105:125,42,.16,.085,"sine",musicBus);
+        if(i===4||i===12)noise(nextNote,.095,.065,"bandpass",2400,musicBus);
+        if(i%2===0)noise(nextNote,.025,.018,"highpass",7500,musicBus);
+      }else if(i===0||i===8){
+        osc(nextNote,midi(root-24),midi(root-24),data.step*1.7,.07,"sine",musicBus);
+      }
+      nextNote+=data.step;step++;
     }
-  }
-  /* baixo elétrico: serra grave filtrada, bem marcada */
-  function bass(t,m,len,vol){
-    const c=ctx.createOscillator(),f=ctx.createBiquadFilter(),g=ctx.createGain();
-    c.type="sawtooth";c.frequency.value=midi(m);
-    f.type="lowpass";f.frequency.setValueAtTime(1400,t);f.frequency.exponentialRampToValueAtTime(350,t+len);f.Q.value=2;
-    envGain(g,t,.004,len*.6,len*.4,vol);
-    c.connect(f);f.connect(g);g.connect(bBus);c.start(t);c.stop(t+len+.05);
-  }
-  /* solo: serra + quadrada com vibrato que entra depois do ataque, brilho de guitarra lead */
-  function lead(t,m,len,vol){
-    const f=midi(m),lp=ctx.createBiquadFilter(),g=ctx.createGain(),lfo=ctx.createOscillator(),lg=ctx.createGain();
-    lp.type="lowpass";lp.frequency.value=5200;
-    lfo.frequency.value=6;lg.gain.setValueAtTime(0,t);lg.gain.linearRampToValueAtTime(18,t+len*.6);
-    lfo.connect(lg);
-    for(const type of ["sawtooth","square"]){
-      const c=ctx.createOscillator(),vg=ctx.createGain();
-      c.type=type;c.frequency.value=f;vg.gain.value=type==="square"?.45:.7;lg.connect(c.detune);
-      c.connect(vg);vg.connect(lp);c.start(t);c.stop(t+len+.05);
-    }
-    envGain(g,t,.008,len*.7,len*.3,vol);
-    lp.connect(g);g.connect(mBus);lfo.start(t);lfo.stop(t+len+.05);
-  }
-  function kickD(t){tone(t,"sine",190,42,.16,1,dBus);noiseHit(t,"lowpass",1800,300,.03,.3,.7,dBus);}
-  function snareD(t){noiseHit(t,"bandpass",2800,2000,.17,.9,.7,dBus);tone(t,"triangle",230,140,.1,.5,dBus);}
-  function hatD(t,v){noiseHit(t,"highpass",9000,9000,.04,.22*v,.5,dBus);}
-  function openHatD(t){noiseHit(t,"highpass",7000,6000,.14,.2,.5,dBus);}
-  function crashD(t){noiseHit(t,"highpass",5000,3500,1,.38,.5,dBus);}
-  /* 16 compassos: estrofe (0-7) e refrão (8-15). Cada compasso = 16 semicolcheias, 0 = pausa */
-  const ROOTS=[40,40,36,38,40,40,36,47, 36,43,38,45,36,43,38,47];
-  const LEAD=[
-    [76,0,79,0,83,0,81,79, 76,0,0,0,74,76,0,0],[76,0,79,0,83,0,86,0, 83,81,79,0,76,0,0,0],
-    [72,0,76,0,79,0,83,0, 79,0,76,0,72,0,0,0],[74,0,78,0,81,0,78,0, 74,0,76,78,81,0,0,0],
-    [76,0,79,0,83,0,81,79, 76,79,83,0,88,0,86,0],[88,0,86,0,83,0,79,0, 81,0,83,0,86,0,0,0],
-    [84,0,83,0,79,0,76,0, 79,0,83,0,84,0,0,0],[83,0,87,0,90,0,87,0, 83,0,86,83,81,0,79,0],
-    [84,0,0,84,0,83,0,79, 84,0,0,84,0,86,0,88],[86,0,0,86,0,83,0,79, 83,0,86,0,91,0,0,0],
-    [81,0,0,81,0,78,0,74, 78,0,81,0,86,0,0,0],[81,0,0,81,0,84,0,88, 84,0,81,0,76,0,0,0],
-    [84,0,0,84,0,83,0,79, 84,0,0,84,0,86,0,88],[91,0,0,86,0,83,0,86, 91,0,88,0,86,0,83,0],
-    [86,0,0,81,0,78,0,81, 86,0,90,0,93,0,0,0],[83,0,87,0,90,0,95,0, 94,0,90,0,87,0,83,0]];
-  /* ---- TEMA DO VILÃO (chefes): metal sombrio em ré frígio, 152 BPM, trote de guitarra e metais ameaçadores ---- */
-  const BSIX=60/152/4;
-  let theme="menu",menuMode=true;
-  function themeLevel(){
-    return .28;
-  }
-  function setTheme(name){
-    if(menuMode&&name!=="menu")return;
-    if(name===theme)return;
-    theme=name;musicStep=0;
-    if(!ctx||!musicStarted)return;
-    /* transição suave: abaixa, troca o tema e sobe de novo */
-    const now=ctx.currentTime,g=musicGain.gain;
-    g.cancelScheduledValues(now);g.setValueAtTime(g.value,now);
-    g.linearRampToValueAtTime(0.0001,now+.5);
-    g.linearRampToValueAtTime(themeLevel(),now+1.6);
-    nextT=now+.55;
-  }
-  function leaveMenu(){
-    menuMode=false;
-    setTheme("normal");
-    if(ctx&&musicStarted&&master){
-      ctx.resume().catch(()=>{});
-      musicGain.gain.cancelScheduledValues(ctx.currentTime);
-      musicGain.gain.setTargetAtTime(themeLevel(),ctx.currentTime,.08);
-      master.gain.cancelScheduledValues(ctx.currentTime);
-      master.gain.setTargetAtTime(muted?0:masterVolume,ctx.currentTime,.02);
-      scheduleMusic();
-    }
-  }
-  /* voz FM: portadora + moduladora com brilho que decai */
-  function fm(t,m,len,vol,ratio,index,dest=mBus){
-    const f=midi(m),c=ctx.createOscillator(),mo=ctx.createOscillator(),mg=ctx.createGain(),g=ctx.createGain();
-    c.frequency.value=f;mo.frequency.value=f*ratio;
-    mg.gain.setValueAtTime(f*index,t);mg.gain.exponentialRampToValueAtTime(f*index*.2+1,t+len);
-    envGain(g,t,.005,len*.55,len*.45,vol);
-    mo.connect(mg);mg.connect(c.frequency);c.connect(g);g.connect(dest);
-    c.start(t);mo.start(t);c.stop(t+len+.05);mo.stop(t+len+.05);
-  }
-  function taiko(t){tone(t,"sine",120,42,.4,1,dBus);noiseHit(t,"lowpass",500,120,.08,.4,.7,dBus);}
-  function brass(t,root,len,vol){                       // metais sombrios: acorde menor com FM
-    for(const o of [0,3,7])fm(t,root+o,len,vol,1,2.6);
-    fm(t,root-12,len,vol*.9,1,2.2);
-  }
-  const B_ROOTS=[38,38,39,38,38,38,34,33, 38,41,43,39,39,40,33,33];
-  const B_LEAD=[
-    [74,0,0,0,0,0,75,0, 74,0,0,0,0,0,0,0],[74,0,0,0,77,0,75,0, 74,0,0,0,0,0,0,0],
-    [75,0,0,0,0,0,79,0, 77,0,75,0,74,0,0,0],[74,0,0,0,81,0,0,0, 79,0,77,0,75,0,74,0],
-    [74,0,0,0,0,0,75,0, 74,0,0,0,0,0,0,0],[74,0,0,0,77,0,79,0, 81,0,0,0,0,0,0,0],
-    [82,0,0,0,0,0,81,0, 79,0,0,0,77,0,0,0],[81,0,0,0,85,0,0,0, 86,0,85,0,81,0,0,0],
-    [86,0,85,0,81,0,85,0, 86,0,88,0,86,0,85,0],[89,0,86,0,81,0,86,0, 89,0,91,0,89,0,86,0],
-    [91,0,88,0,86,0,88,0, 91,0,93,0,91,0,88,0],[87,0,86,0,82,0,86,0, 87,0,89,0,87,0,86,0],
-    [87,0,86,0,82,0,86,0, 87,0,89,0,91,0,89,0],[88,0,86,0,83,0,86,0, 88,0,90,0,88,0,86,0],
-    [93,0,91,0,88,0,85,0, 93,0,0,0,0,0,0,0],[85,0,88,0,91,0,94,0, 93,0,0,0,0,0,0,0]];
-  const GALLOP=[0,2,3,4,6,7,8,10,11,12,14,15];
-  function playBossStep(i,t){
-    const bar=Math.floor(i/16)%16,st=i%16,root=B_ROOTS[bar],heavy=bar>=8;
-    /* melodia sinistra em harmônica menor */
-    const note=B_LEAD[bar][st];
-    if(note){
-      let gap=1;while(st+gap<16&&!B_LEAD[bar][st+gap]&&gap<5)gap++;
-      lead(t,note,BSIX*gap*.95,heavy?.17:.15);
-    }
-    /* guitarra grave: colcheias na estrofe, trote (galope) no trecho pesado */
-    if(st===0)gtr(t,root+12,BSIX*(heavy?5:7),.11,true);
-    else if(heavy?GALLOP.includes(st):st%2===0)gtr(t,root+12,BSIX*.85,.11,false);
-    /* metais: acorde longo no tempo 1 e stab sincopado no trecho pesado */
-    if(st===0&&(bar%2===0||heavy))brass(t,root+24,BSIX*(heavy?6:12),.05);
-    if(heavy&&st===10)brass(t,root+24,BSIX*3,.04);
-    /* baixo acompanha o ritmo da guitarra, uma oitava abaixo */
-    if(heavy?GALLOP.includes(st):st%2===0)bass(t,root-(bar%8===7?0:0),BSIX*1.4,.55);
-    /* bateria: meio tempo pesado na estrofe, pedal duplo e caixa no refrão */
-    if(heavy){
-      if(GALLOP.includes(st))kickD(t);
-      if(st===4||st===12)snareD(t);
-      if(bar%8===7&&st>=8&&[8,10,12,13,14,15].includes(st))snareD(t);
-      if(st%2===0)hatD(t,st%4?1:.6);
-      if(st===0&&bar%2===0)crashD(t);
-    }else{
-      if([0,6,10].includes(st))kickD(t);
-      if(st===8)snareD(t);
-      if(st===0||st===8)taiko(t);
-      if(st%4===0)hatD(t,.7);
-      if(st===0&&bar%4===0)crashD(t);
-      if(bar===7&&st>=12)snareD(t);
-    }
-  }
-  function playStep(i,t){
-    if(theme==="boss"){playBossStep(i,t);return;}
-    if(theme==="menu"){playMenuStep(i,t);return;}
-    if(theme==="normal"){playWorldStep(i,t);return;}
-    const bar=Math.floor(i/16)%16,st=i%16,root=ROOTS[bar],chorus=bar>=8;
-    /* solo: o tamanho da nota vai até a próxima (máx. 4 passos) */
-    const note=LEAD[bar][st];
-    if(note){
-      let gap=1;while(st+gap<16&&!LEAD[bar][st+gap]&&gap<4)gap++;
-      lead(t,note,SIX*gap*.95,chorus?.16:.13);
-    }
-    /* guitarra: palm mute nas colcheias (semicolcheias no refrão) e acordes abertos nos tempos fortes */
-    if(st===0||st===8)gtr(t,root+24,SIX*(st===0?6:5),.1,true);
-    else if(st%2===0||chorus)gtr(t,root+24,SIX*.9,chorus&&st%2?.07:.1,false);
-    /* baixo em colcheias, com salto de oitava nos contratempos */
-    if(st%2===0)bass(t,root+(st%4===2?12:0),SIX*1.7,.5);
-    /* bateria */
-    if(chorus?[0,2,6,8,10,14].includes(st):[0,3,8,10].includes(st))kickD(t);
-    const fill=bar%8===7&&st>=8&&[8,10,12,13,14,15].includes(st);
-    if(st===4||st===12||fill)snareD(t);
-    if(st%2===0)hatD(t,st%4?1:.6);
-    if(chorus&&st%4===2)openHatD(t);
-    if(st===0&&bar%8===0)crashD(t);
-  }
-  /* ---- MÚSICAS CALMAS: tema do menu (ambiente, 64 BPM) e tema do mundo aberto (suave e esperançoso, 78 BPM) ---- */
-  const MENU_STEP=60/64/2,WORLD_STEP=60/78/2;
-  let cBus=null,pluckBus=null,padBus=null;
-  function calmBuses(){
-    if(cBus)return;
-    cBus=ctx.createGain();cBus.gain.value=1;cBus.connect(musicGain);
-    /* reverb sintético: ruído com decaimento longo */
-    const len=Math.floor(ctx.sampleRate*3.2),ir=ctx.createBuffer(2,len,ctx.sampleRate);
-    for(let ch=0;ch<2;ch++){const d=ir.getChannelData(ch);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.6);}
-    const conv=ctx.createConvolver();conv.buffer=ir;
-    const wet=ctx.createGain();wet.gain.value=.55;conv.connect(wet);wet.connect(cBus);
-    padBus=ctx.createGain();padBus.gain.value=.6;padBus.connect(cBus);padBus.connect(conv);
-    pluckBus=ctx.createGain();pluckBus.gain.value=1;
-    const dl=ctx.createDelay(2),fb=ctx.createGain(),dw=ctx.createGain();
-    dl.delayTime.value=WORLD_STEP*3;fb.gain.value=.33;dw.gain.value=.3;
-    pluckBus.connect(cBus);pluckBus.connect(conv);pluckBus.connect(dl);dl.connect(fb);fb.connect(dl);dl.connect(dw);dw.connect(cBus);dw.connect(conv);
-  }
-  /* pad: acorde quente, ataque lento, duas ondas levemente desafinadas */
-  function pad(t,notes,len,vol){
-    const lp=ctx.createBiquadFilter();lp.type="lowpass";lp.frequency.value=1100;lp.Q.value=.3;
-    const g=ctx.createGain();envGain(g,t,len*.3,len*.35,len*.55,vol);
-    lp.connect(g);g.connect(padBus);
-    for(const n of notes)for(const [type,det] of [["triangle",-6],["sine",5]]){
-      const o=ctx.createOscillator();o.type=type;o.frequency.value=midi(n);o.detune.value=det;
-      o.connect(lp);o.start(t);o.stop(t+len*1.2+.1);
-    }
-  }
-  /* baixo suave: seno puro */
-  function softBass(t,m,len,vol){
-    const o=ctx.createOscillator(),g=ctx.createGain();o.type="sine";o.frequency.value=midi(m);
-    envGain(g,t,.04,len*.5,len*.5,vol);o.connect(g);g.connect(cBus);o.start(t);o.stop(t+len+.1);
-  }
-  /* pluck: som de harpa/kalimba, decai rápido */
-  function pluck(t,m,len,vol){
-    const f=midi(m),g=ctx.createGain(),lp=ctx.createBiquadFilter();
-    lp.type="lowpass";lp.frequency.setValueAtTime(3800,t);lp.frequency.exponentialRampToValueAtTime(700,t+len);
-    envGain(g,t,.006,len*.08,len*.92,vol);
-    for(const [type,mul,v] of [["triangle",1,1],["sine",2,.25]]){
-      const o=ctx.createOscillator(),vg=ctx.createGain();o.type=type;o.frequency.value=f*mul;vg.gain.value=v;
-      o.connect(vg);vg.connect(lp);o.start(t);o.stop(t+len+.05);
-    }
-    lp.connect(g);g.connect(pluckBus);
-  }
-  /* sino suave do menu */
-  function bell(t,m,len,vol){
-    const f=midi(m),g=ctx.createGain();envGain(g,t,.01,len*.1,len*.9,vol);
-    for(const [mul,v] of [[1,1],[2.01,.3],[3.98,.08]]){
-      const o=ctx.createOscillator(),vg=ctx.createGain();o.type="sine";o.frequency.value=f*mul;vg.gain.value=v;
-      o.connect(vg);vg.connect(g);o.start(t);o.stop(t+len+.05);
-    }
-    g.connect(pluckBus);
-  }
-  function shaker(t,v){noiseHit(t,"highpass",7500,7000,.07,.05*v,.4,cBus);}
-  const W_CH={C:[48,55,59,64],Am:[45,52,55,60],F:[41,48,52,57],G:[43,50,55,59],Em:[40,47,50,55]};
-  const W_PROG=["C","Am","F","G","C","Em","F","G","Am","F","C","G","Am","F","G","C"];
-  const W_MEL=[
-    [76,0,0,79,0,76,0,74],[72,0,0,76,0,0,74,72],[69,0,72,0,76,0,0,74],[74,0,0,71,0,74,0,0],
-    [79,0,76,0,0,74,0,76],[71,0,76,0,79,0,0,76],[81,0,0,79,0,76,0,72],[74,0,0,0,79,0,74,0],
-    [76,0,0,72,0,0,76,0],[72,0,76,0,0,81,0,79],[79,0,0,76,0,72,0,0],[74,0,79,0,0,74,0,71],
-    [81,0,0,79,0,76,0,0],[76,0,0,72,0,0,69,0],[71,0,74,0,79,0,0,74],[76,0,0,0,0,0,0,0]];
-  function playWorldStep(i,t){
-    const bar=Math.floor(i/8)%16,st=i%8,ch=W_CH[W_PROG[bar]];
-    if(st===0){
-      pad(t,ch.slice(1).map(n=>n+12),WORLD_STEP*8,.1);
-      softBass(t,ch[0],WORLD_STEP*4,.32);
-      softBass(t+WORLD_STEP*4,ch[0]+(bar%2?7:0),WORLD_STEP*3.5,.22);
-    }
-    if(st%2===0)pluck(t,ch[(st/2)%4]+12,WORLD_STEP*3,.05);       /* arpejo bem leve */
-    const n=W_MEL[bar][st];
-    if(n){let gap=1;while(st+gap<8&&!W_MEL[bar][st+gap]&&gap<4)gap++;pluck(t,n,WORLD_STEP*(gap+2),.2);}
-    if(st%2===1)shaker(t,st===5?1:.6);
-  }
-  const M_CH={Am:[45,52,55,60,64],F:[41,48,52,57,60],C:[48,55,59,64],G:[43,50,55,59,62],Dm:[38,45,50,53,57],Em:[40,47,52,55,59]};
-  const M_PROG=["Am","F","C","G","Am","Dm","F","Em"];
-  const M_MEL=[
-    [81,0,0,0,76,0,79,0],[77,0,0,0,0,0,72,0],[79,0,0,76,0,0,72,0],[74,0,0,0,79,0,0,0],
-    [81,0,0,0,76,0,79,0],[77,0,0,0,74,0,0,0],[77,0,0,72,0,0,69,0],[71,0,0,0,76,0,0,0]];
-  const M_ARP=[1,0,2,0,3,0,2,0];
-  function playMenuStep(i,t){
-    const bar=Math.floor(i/8)%8,st=i%8,ch=M_CH[M_PROG[bar]];
-    if(st===0){
-      pad(t,ch.slice(1).map(n=>n+12),MENU_STEP*8,.12);
-      softBass(t,ch[0],MENU_STEP*8,.3);
-    }
-    if(st%2===0)bell(t,ch[M_ARP[st]%ch.length]+24,MENU_STEP*5,.045);
-    const n=M_MEL[bar][st];
-    if(n)pluck(t,n,MENU_STEP*6,.17);
-  }
-  function scheduleMusic(){
-    if(!ctx||!musicStarted)return;
-    if(nextT<ctx.currentTime-.3)nextT=ctx.currentTime+.05;      // aba ficou em segundo plano: não acumula notas
-    while(nextT<ctx.currentTime+.2){playStep(musicStep,nextT);nextT+=theme==="boss"?BSIX:theme==="menu"?MENU_STEP:theme==="mission"?SIX:WORLD_STEP;musicStep=(musicStep+1)%256;}
   }
   async function startMusic(){
     if(musicStarted||musicStarting)return;
     musicStarting=true;
-    const unlocked=await resume();
-    if(!unlocked){musicStarting=false;console.warn("Música não iniciada: AudioContext não está em estado running.");return;}
-    if(master)master.gain.setValueAtTime(muted?0:masterVolume,ctx.currentTime);
-    musicBuses();calmBuses();
-    musicGain.gain.setValueAtTime(themeLevel(),ctx.currentTime);
-    musicStarted=true;musicStarting=false;musicStep=0;nextT=ctx.currentTime+.08;
-    scheduleMusic();
-    if(!musicTimer)musicTimer=setInterval(scheduleMusic,40);
+    const ok=await resume();
+    if(!ok){musicStarting=false;return;}
+    musicStarted=true;musicStarting=false;step=0;nextNote=ctx.currentTime+.06;
+    schedule();if(!musicTimer)musicTimer=setInterval(schedule,35);
   }
-  function stopMusic(){
-    musicStarted=false;
-    if(musicTimer)clearInterval(musicTimer);
-    musicTimer=null;
-  }
-  async function ensureMusic(){
-    const unlocked=await resume();
-    if(!unlocked)return;
-    if(!musicStarted){
-      await startMusic();
-      return;
-    }
-    if(!musicTimer)musicTimer=setInterval(scheduleMusic,40);
-    scheduleMusic();
-  }
-
-  return{resume,activate,swing,toggleMuted,setMuted,setVolume,shoot,hit,damage,reload,heatWarning,overheat,cooled,jump,footstep,
-    levelComplete,levelStart,startMusic,stopMusic,setTheme,leaveMenu,
-    ensureMusic,get started(){return musicStarted},get muted(){return muted;}};
+  function stopMusic(){musicStarted=false;if(musicTimer)clearInterval(musicTimer);musicTimer=null;}
+  async function ensureMusic(){if(!(await resume()))return;if(!musicStarted)await startMusic();else{if(!musicTimer)musicTimer=setInterval(schedule,35);schedule();}}
+  function setTheme(name){if(!THEMES[name])return;if(menuMode&&name!=="menu")return;if(theme===name)return;theme=name;step=0;if(ctx&&musicStarted){const t=ctx.currentTime;musicBus.gain.cancelScheduledValues(t);musicBus.gain.setValueAtTime(.001,t);musicBus.gain.linearRampToValueAtTime(.62,t+.65);nextNote=t+.08;}}
+  function leaveMenu(){menuMode=false;setTheme("normal");}
+  return{resume,activate,swing,toggleMuted,setMuted,setVolume,shoot,hit,damage,reload,heatWarning,overheat,cooled,jump,footstep,levelComplete,levelStart,startMusic,stopMusic,setTheme,leaveMenu,ensureMusic,get started(){return musicStarted;},get muted(){return muted;}};
 })();
+const audioUnlockBtn=document.getElementById("audioUnlock");
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xe9a66a);
@@ -1975,7 +1570,14 @@ function setCharacter(id){
   gunHolster.visible=id!=="martelo"&&id!=="gryder";
   for(const o of CHAR_A_ONLY)o.visible=id==="titan";
   meleeMode="laser";flying=false;shieldUp=false;
+  // Cada personagem começa sem herdar o equipamento selecionado pelo anterior.
+  inventoryCombatMode="fists";
+  if(typeof gunPivot!=="undefined")gunPivot.visible=false;
+  if(typeof gunHolster!=="undefined")gunHolster.visible=false;
+  if(typeof shoulderCannon!=="undefined")shoulderCannon.visible=false;
+  if(typeof gunFlash!=="undefined")gunFlash.visible=false;
   if(typeof setBlades==="function")setBlades(false);
+  if(typeof window.onInventoryCharacterChanged==="function")window.onInventoryCharacterChanged();
   document.querySelectorAll(".char-card").forEach(c=>c.classList.toggle("selected",c.dataset.char===id));
   try{localStorage.setItem("titaChar",id);}catch(e){}
 }
@@ -2114,7 +1716,7 @@ function startReload(){
 function resetAimPose(){
   gunPivot.visible=false;gunFlash.visible=false;gunTip.scale.setScalar(1);
   muzzleLight.intensity=0;
-  gunHolster.visible=!isHammer()&&!isGryder();
+  gunHolster.visible=inventoryCombatMode==="weapon"&&!isHammer()&&!isGryder();
   for(const arm of [leftArm,rightArm])arm.userData.hand.quaternion.identity();
 }
 function stopShooting(){
@@ -2156,7 +1758,7 @@ function aimArm(arm,T,s,blend,qGun){
 const _gripT=new THREE.Vector3();
 
 function updateShooting(dt){
-  const wanted=mode===MODE.ROBOT&&!weaponOverheated&&swing.time<=0&&(aimHeld||aimTimer>0||wantFire)&&!isHammer()&&!isGryder();
+  const wanted=inventoryCombatMode!=="fists"&&mode===MODE.ROBOT&&!weaponOverheated&&swing.time<=0&&(aimHeld||aimTimer>0||wantFire)&&!isHammer()&&!isGryder();
   aimBlend+=((wanted?1:0)-aimBlend)*(1-Math.exp(-(wanted?20:9)*dt));
   if(!wanted&&aimBlend<.01)aimBlend=0;
   if(mode!==MODE.ROBOT)wantFire=false;
@@ -2205,7 +1807,7 @@ function updateShooting(dt){
     muzzleLight.intensity=muzzle*3.5;
 
     if(wantFire&&ammo<=0&&!isReloading)startReload();
-    if(wantFire&&!weaponOverheated&&!isReloading&&ammo>0&&aimBlend>.8&&shotCooldown<=0&&swing.time<=0){
+    if(inventoryCombatMode!=="fists"&&wantFire&&!weaponOverheated&&!isReloading&&ammo>0&&aimBlend>.8&&shotCooldown<=0&&swing.time<=0){
       wantFire=false;shotCooldown=SHOT_INTERVAL;recoil=1;muzzle=1;ammo--;
       player.updateMatrixWorld(true);
       spawnProjectile();
@@ -2344,8 +1946,8 @@ function updateProjectiles(dt){
     if(hitNPC){
       p.hit.add(hitNPC);
       damageNPC(hitNPC,p.damage);
-      if(p.pierce){p.mesh.position.addScaledVector(p.dir,travel);hitNPC=null;}
-      else p.mesh.position.addScaledVector(p.dir,impactDistance);
+      // Um disparo só pode atingir um inimigo, mesmo com arma melhorada.
+      p.mesh.position.addScaledVector(p.dir,impactDistance);
     }else if(worldHit){
       p.mesh.position.copy(worldHit.point);
       spawnHitFx(worldHit.point,getImpactColor(worldHit));
@@ -2512,10 +2114,10 @@ function updateFlashes(dt){
    NPCs — três tipos de inimigo, com busca de caminho
    ========================================================= */
 const NPC_TYPES={
-  soldier:{hp:2,scale:1,   speed:1,   color:0x7d8791,accent:0xb03a3a,range:15,cooldown:2.2,burst:1,damage:6,melee:{dmg:8,wind:.5,cd:1.4}},
-  scout:  {hp:1,scale:.8,  speed:1.65,color:0x8c6a3f,accent:0xe8c04a,range:9, cooldown:1.6,burst:1,damage:4,ranged:false,melee:{dmg:6,wind:.32,cd:1}},
-  brute:  {hp:4,scale:1.2, speed:1.3, color:0x5a2a2a,accent:0xff6a1a,range:30,cooldown:9,burst:0,damage:0,ranged:false,melee:{dmg:13,wind:.55,cd:1.6}},
-  heavy:  {hp:5,scale:1.35,speed:.65, color:0x4a3a30,accent:0x8f1d1d,range:19,cooldown:3.2,burst:3,damage:7},
+  soldier:{hp:3,scale:1,   speed:1.0, color:0x7d8791,accent:0xb03a3a,range:5,cooldown:2.2,burst:0,damage:0,ranged:false,melee:{dmg:9,wind:.38,cd:1.05}},
+  scout:  {hp:2,scale:.8,  speed:2.2,color:0x8c6a3f,accent:0xe8c04a,range:5, cooldown:1.6,burst:0,damage:0,ranged:false,melee:{dmg:7,wind:.25,cd:.7}},
+  brute:  {hp:5,scale:1.2, speed:1.3, color:0x5a2a2a,accent:0xff6a1a,range:5,cooldown:9,burst:0,damage:0,ranged:false,melee:{dmg:14,wind:.48,cd:1.25}},
+  heavy:  {hp:7,scale:1.35,speed:.65,color:0x4a3a30,accent:0x8f1d1d,range:5,cooldown:3.2,burst:0,damage:0,ranged:false,melee:{dmg:17,wind:.5,cd:1.35}},
   /* MAGNAR: tanque de rodas e canhão no ombro (pedra amarela) */
   boss1:{hp:60, scale:2.3,speed:1.0,color:0x868a90,accent:0xa5432a,ui:0xffc12e,eye:1,range:20,cooldown:3,burst:3,damage:6,boss:true,name:"MAGNAR"},
   /* DESTROYER: gigante de pedra com espada, 6 pedras vermelhas + pedra rosa (reflexos); voa, mas é o mais lento */
@@ -2571,7 +2173,7 @@ function createBossR15(x,z,speed,type){
   put(hips,cyl(.36,.4,P.l,"y",8),0,.36,0);
   for(const s of [-1,1])put(hips,ball(.34,P.l),s*.55,0,0);
   const torso=new THREE.Group();torso.position.y=.36;hips.add(torso);
-  if(M1)put(torso,bev(2.3,1.6,1.1,.14,P.m),0,1.05,0);
+  if(M1)put(torso,bev(2.58,1.72,1.18,.16,P.m),0,1.05,0);
   else put(torso,prism([[-1.1,.9],[-.8,1.05],[.8,1.05],[1.1,.9],[.8,-.7],[-.8,-.7]],.95,P.m,.07),0,.95,0);
   put(torso,bev(1.2,.5,.9,.1,P.d),0,.25,0);
   put(torso,bev(.9,1.2,.22,.06,P.d),0,.95,.56);
@@ -2580,15 +2182,15 @@ function createBossR15(x,z,speed,type){
   /* cabeça */
   const head=new THREE.Group();head.position.set(0,2.1,0);torso.add(head);
   put(head,cyl(.22,.4,P.d,"y",8),0,.05,0);
-  put(head,bev(M1?.95:.92,M1?.8:.75,.88,.2,M1?P.a:M2?P.l:P.m,2),0,.55,0);
+  put(head,bev(M1?.92:.92,M1?.76:.75,M1?.86:.88,.16,M1?P.a:M2?P.l:P.m,2),0,.55,0);
   for(const s of [-1,1])put(head,cyl(.18,.14,P.d,"x",12),s*.52,.55,0);
 
   /* braços */
   function arm(s){
     const g=new THREE.Group();g.position.set(s*1.48,1.29,0);g.rotation.order="YXZ";torso.add(g);
-    put(g,bev(M1?1.1:.9,M1?.9:.7,M1?1.3:1.1,.22,type==="boss3"?P.m:P.a,2),s*.12,.3,0);        // ombreira
+    put(g,bev(M1?1.3:.9,M1?.92:.7,M1?1.42:1.1,.24,type==="boss3"?P.m:P.a,2),s*.12,.3,0);        // ombreira
     put(g,ball(.3,P.d),0,-.1,0);
-    put(g,bev(.62,1.0,.66,.12,P.m),0,-.72,0);
+    put(g,bev(M1?.78:.62,M1?1.12:1.0,M1?.78:.66,.14,P.m),0,-.72,0);
     if(M1)put(g,bev(.68,.2,.72,.04,P.a),0,-.3,0);
     const el=new THREE.Group();el.position.set(0,-1.3,0);g.add(el);
     put(el,ball(.3,P.d),0,0,0);
@@ -2604,7 +2206,7 @@ function createBossR15(x,z,speed,type){
   /* pernas */
   function leg(s){
     const g=new THREE.Group();g.position.set(s*.55,0,0);hips.add(g);
-    put(g,bev(.8,1.3,.82,.14,P.m),0,-.72,0);
+    put(g,bev(M1?.94:.8,M1?1.38:1.3,M1?.9:.82,.16,P.m),0,-.72,0);
     put(g,bev(.84,.14,.86,.03,P.d),0,-.3,0);
     const kn=new THREE.Group();kn.position.y=-1.5;g.add(kn);
     put(kn,cyl(.3,.8,P.d,"x",10),0,0,0);
@@ -2614,11 +2216,16 @@ function createBossR15(x,z,speed,type){
     const ft=new THREE.Group();ft.position.y=-1.58;kn.add(ft);
     put(ft,cyl(.27,.28,P.d,"y",8),0,.1,0);
     if(M1){                                                      // rodas de esteira
-      put(ft,bev(.9,.3,1.5,.1,P.a),0,.0,-.1);
-      for(const zz of [-.5,.5]){
+      put(ft,bev(1.02,.48,1.72,.12,P.d),0,.0,-.1);
+      for(const zz of [-.58,.58]){
         const w=new THREE.Group();ft.add(w);w.position.set(0,-.12,zz);
         put(w,cyl(.5,.56,P.d,"x",14),0,0,0);put(w,cyl(.3,.62,P.l,"x",10),0,0,0);
         put(w,g1Box(.64,.12,.7,P.d),0,0,0);wheels.push(w);
+      }
+      // pequenas placas de borracha/metal na banda frontal da esteira
+      for(let k=0;k<5;k++){
+        const tread=put(ft,g1Box(.78,.09,.16,P.k),0,.255,-.78+k*.32);
+        tread.rotation.x=.08;
       }
     }else{
       put(ft,bev(.92,.36,1.3,.14,M3?P.m:P.a),0,-.28,-.25);
@@ -2633,31 +2240,125 @@ function createBossR15(x,z,speed,type){
   if(M1){                                                        // MAGNAR (idêntico ao desenho)
     put(torso,bev(1.45,.92,.06,.03,P.a),0,1.2,-.55);
     put(torso,bev(1.3,.78,.1,.03,P.d),0,1.2,-.58);
-    for(let k=0;k<5;k++)put(torso,g1Box(.09,.6,.12,P.a),-.5+k*.25,1.2,-.62);   // grade
-    for(const gx of [-.45,.45]){put(torso,cyl(.27,.1,P.l,"z",18),gx,.2,-.5);put(torso,cyl(.2,.12,NPC_WHITE,"z",18),gx,.2,-.53);put(torso,g1Box(.04,.18,.14,P.k),gx+.04,.22,-.6);}
+    for(let k=0;k<6;k++)put(torso,g1Box(.1,.62,.14,P.d),-.57+k*.228,1.2,-.655);
+    for(let k=0;k<2;k++)put(torso,g1Box(1.34,.055,.12,P.k),0,1.2+(k===0?-.31:.31),-.66);   // grade
+    for(const gx of [-.48,.48]){put(torso,cyl(.31,.11,P.d,"z",18),gx,.2,-.51);put(torso,cyl(.25,.13,P.l,"z",18),gx,.2,-.55);put(torso,cyl(.205,.14,NPC_WHITE,"z",20),gx,.2,-.59);put(torso,g1Box(.035,.2,.12,P.k),gx+.035,.22,-.66);}
     for(const s of [-1,1]){put(hips,bev(.62,.3,.8,.08,P.a),s*.5,.34,0,0,0,s*-.4);}
     put(hips,prism([[-.3,.2],[.3,.2],[.4,0],[.3,-.25],[-.3,-.25],[-.4,0]],.2,P.l,.03),0,0,-.5);
     put(head,bev(.7,.32,.08,.03,P.d),0,.55,-.45);                // viseira escura
     for(const s of [-1,1]){const e=put(head,bev(.28,.12,.06,.02,NPC_EYE_GRN),s*.22,.56,-.5,0,0,-s*.28);eyes.push(e);}
-    put(head,bev(.4,.22,.1,.04,P.l),0,.22,-.46);                 // queixo
-    put(head,bev(.7,.18,.7,.05,P.a),0,.98,0);                    // sobrancelha/topo
+    // Sem peça cinza na boca ou no queixo do Magnar.
+    put(head,bev(.78,.2,.78,.06,P.a),0,.98,0);
+    // Sobrancelhas blindadas inclinadas para o centro, dando expressão de raiva.
+    for(const s of [-1,1]){
+      put(head,bev(.38,.105,.11,.035,P.a),s*.215,.705,-.565,0,0,s*.25);
+      put(head,bev(.30,.045,.055,.018,P.d),s*.215,.682,-.625,0,0,s*.25);
+    }
+    // Placas laterais superiores da cabeça.
+    for(const s of [-1,1])put(head,bev(.16,.48,.72,.05,P.a),s*.43,.48,-.02,0,0,s*-.08);
     /* canhão no ombro direito, apontado para frente e para cima */
-    cannon=new THREE.Group();cannon.position.set(1.7,2.5,.4);torso.add(cannon);
-    put(cannon,cyl(.4,1.1,P.a,"z",12),0,0,.1);
-    put(cannon,cyl(.32,2.8,P.l,"z",12),0,0,-1.5);
+    cannon=new THREE.Group();cannon.position.set(1.72,2.52,.42);torso.add(cannon);
+    put(cannon,cyl(.46,1.05,P.a,"z",12),0,0,.1);
+    put(cannon,cyl(.36,2.8,P.l,"z",12),0,0,-1.5);
     put(cannon,cyl(.38,.3,P.a,"z",12),0,0,-1.9);
-    put(cannon,cyl(.44,.4,P.k,"z",12),0,0,-2.9);
-    muzzle=put(cannon,cyl(.3,.4,P.d,"z",10),0,0,-3.15);
+    put(cannon,cyl(.48,.42,P.d,"z",12),0,0,-2.9);
+    put(cannon,cyl(.42,.12,P.k,"z",16),0,0,-3.13);
+    muzzle=put(cannon,cyl(.32,.42,P.k,"z",16),0,0,-3.22);
+    put(cannon,cyl(.24,.08,P.d,"z",16),0,0,-3.45);
     cannon.rotation.x=.5;
-  }else if(M2){                                                  // DESTROYER
-    for(const ex of [-.2,.2])for(const ey of [.7,.55,.4])eyes.push(put(head,bev(.2,.14,.07,.02,NPC_EYE_MAT),ex,ey,-.46));
-    put(torso,bev(1.3,.5,.14,.04,P.a),0,1.2,-.54);
-    put(torso,cyl(.3,.06,NPC_WHITE,"z",20),0,1.2,-.62);
-    put(torso,cyl(.16,.08,NPC_PINK,"z",14),0,.45,-.52);          // pedra rosa (reflexos)
-    for(const s of [-1,1])put(torso,g1Box(.1,3.6,.1,P.d),s*1.75,3.9,.55);   // antenas
-    const hand=armL.userData.hand;                               // espada gigante
-    put(hand,bev(1.7,.25,.45,.04,NPC_BLADE),0,-.4,-.3);
-    put(hand,g1Box(.4,.16,7,NPC_BLADE),0,-.4,-3.8,.12,0,0);
+  }else if(M2){                                                  // DESTROYER — armadura industrial conforme à referência
+    // Cabeça: capacete retangular blindado, sem rosto humanoide.
+    put(head,bev(1.02,1.28,.9,.18,P.d,2),0,.62,0);
+    put(head,bev(.78,.98,.16,.08,P.l,2),0,.64,-.49);              // placa frontal
+    put(head,bev(.62,.78,.08,.035,P.k,2),0,.64,-.59);             // visor escuro
+    // Seis sensores vermelhos em duas colunas, três fileiras.
+    for(const sx of [-1,1])for(const yy of [.91,.64,.37]){
+      put(head,bev(.22,.22,.08,.055,P.d,2),sx*.205,yy,-.64);
+      const eye=put(head,bev(.115,.135,.055,.035,NPC_EYE_MAT,2),sx*.205,yy,-.695);
+      eyes.push(eye);
+      put(head,bev(.045,.045,.025,.012,NPC_WHITE),sx*.205-.025,yy+.025,-.727);
+    }
+    // Laterais articuladas do capacete e placa inferior do queixo.
+    for(const sx of [-1,1]){
+      put(head,bev(.18,.62,.72,.07,P.d),sx*.53,.58,-.02);
+      put(head,cyl(.16,.12,P.k,"x",12),sx*.58,.56,-.02);
+      put(head,bev(.26,.24,.22,.05,P.l),sx*.25,.08,-.48);
+    }
+    put(head,bev(.76,.12,.72,.04,P.k),0,1.27,.02);               // topo do capacete
+
+    // Peitoral largo em camadas com o símbolo circular branco.
+    put(torso,bev(2.08,1.12,.3,.13,P.l,2),0,1.28,-.53);
+    put(torso,bev(1.72,.76,.12,.07,P.m,2),0,1.28,-.72);
+    put(torso,g1Box(1.72,.055,.045,P.k),0,1.28,-.795);
+    const insignia=new THREE.Mesh(new THREE.TorusGeometry(.34,.075,8,28),NPC_WHITE);
+    put(torso,insignia,0,1.28,-.82);
+    put(torso,cyl(.17,.055,P.d,"z",20),0,1.28,-.835);
+    // Rebites e placas angulares no tórax.
+    for(const sx of [-1,1]){
+      for(const yy of [.94,1.56])put(torso,cyl(.055,.035,P.k,"z",10),sx*.82,yy,-.81);
+      put(torso,prism([[0,.2],[.38,.42],[.48,-.18],[.2,-.38]],.08,P.l,.025),sx*.77,.72,-.69,0,0,sx*.08);
+      put(torso,bev(.22,.62,.12,.04,P.d),sx*.94,.98,-.68);
+    }
+
+    // Abdômen segmentado e cintura mecânica.
+    put(torso,bev(1.28,.42,.62,.09,P.d),0,.48,-.04);
+    for(let k=0;k<3;k++)put(torso,bev(1.12-k*.12,.16,.62,.035,P.l),0,.68-k*.19,-.34);
+    put(hips,bev(1.55,.52,.82,.1,P.l),0,.28,-.08);
+    put(hips,bev(.72,.52,.16,.05,P.d),0,.22,-.53);
+    for(let k=0;k<7;k++)put(hips,bev(.09,.28,.08,.025,P.k),-.42+k*.14,.35,-.63);
+    put(hips,prism([[-.3,.22],[.3,.22],[.22,-.3],[-.22,-.3]],.12,P.l,.025),0,-.05,-.62);
+
+    // Antenas traseiras altas, visíveis acima dos ombros.
+    for(const sx of [-1,1]){
+      put(torso,cyl(.055,1.9,P.k,"y",8),sx*1.02,2.5,.62,0,0,sx*.18);
+      put(torso,cyl(.075,.16,P.l,"y",8),sx*1.02,3.45,.62);
+      // Antenas duplas de comunicação na parte traseira dos ombros.
+    }
+    for(const [sx,ag] of [[-1,armL],[1,armR]]){
+      put(ag,bev(1.18,1.0,1.2,.2,P.l,2),sx*.12,.34,-.02,0,0,sx*-.12);
+      put(ag,bev(.72,.58,.16,.07,P.m),sx*.12,.38,-.64);
+      put(ag,cyl(.11,.08,P.k,"z",12),sx*.34,.32,-.74);
+      const el=ag.userData.elbow;
+      put(el,bev(.98,1.22,.96,.17,P.l,2),0,-.68,-.04);
+      put(el,bev(.72,.76,.16,.07,P.m),0,-.68,-.55);
+      for(let k=0;k<3;k++)put(el,g1Box(.09,.48,.08,P.k),-.25+k*.25,-.68,-.65);
+      const hand=ag.userData.hand;
+      put(hand,bev(.68,.62,.72,.14,P.d,2),0,0,-.08);
+      for(let k=0;k<4;k++)put(hand,bev(.13,.36,.2,.045,P.l),-.25+k*.17,-.34,-.28,0,0,-.12);
+      put(hand,bev(.72,.16,.68,.06,P.k),0,-.39,-.12);
+    }
+
+    // Pernas blindadas: joelheiras retangulares, caneleiras e botas pesadas.
+    for(const [sx,lg] of [[-1,legL],[1,legR]]){
+      put(lg,bev(.96,1.22,.92,.16,P.l,2),0,-.72,-.04);
+      put(lg,bev(.68,.78,.13,.06,P.m),0,-.72,-.54);
+      for(const xx of [-.28,.28])put(lg,cyl(.07,.05,P.k,"z",10),xx,-.32,-.62);
+      const kn=lg.userData.knee;
+      put(kn,bev(1.02,1.12,.92,.17,P.l,2),0,-.78,-.04);
+      put(kn,bev(.62,.72,.14,.05,P.d),0,-.78,-.54);
+      for(const xx of [-.32,.32])put(kn,cyl(.07,.05,P.k,"z",10),xx,-.45,-.63);
+      const ft=lg.userData.ankle;
+      put(ft,bev(1.08,.42,1.52,.12,P.l),0,-.38,-.24);
+      put(ft,bev(.72,.12,.08,.03,NPC_WHITE),0,-.38,-.79);
+      const mark=new THREE.Mesh(new THREE.TorusGeometry(.22,.055,6,20),NPC_WHITE);
+      put(ft,mark,0,-.17,-.79);
+      put(ft,cyl(.105,.045,P.d,"z",12),0,-.17,-.82);
+    }
+
+    // Espadão industrial: guarda robusta, empunhadura mecânica e lâmina larga facetada.
+    const sword=new THREE.Group();
+    put(sword,cyl(.14,.92,P.k,"y",10),0,.05,0);                  // empunhadura
+    put(sword,bev(.28,.22,.25,.05,P.d),0,.5,0);                  // pomo
+    put(sword,bev(1.18,.2,.28,.06,P.l),0,.92,0);                 // guarda
+    for(const sx of [-1,1])put(sword,bev(.32,.18,.38,.05,P.d),sx*.58,.92,0,0,0,sx*.2);
+    put(sword,prism([[-.48,.8],[.48,.8],[.58,-1.55],[.34,-2.45],[0,-2.95],[-.34,-2.45],[-.58,-1.55]],.22,P.l,.055),0,-.62,-.08);
+    put(sword,prism([[-.12,.55],[.12,.55],[.15,-2.25],[0,-2.72],[-.15,-2.25]],.035,P.m,.012),0,-.62,-.205);
+    for(const sx of [-1,1])put(sword,prism([[0,.45],[.08,.45],[.12,-2.2],[0,-2.55]],.045,P.k,.01),sx*.43,-.62,-.22);
+    put(sword,g1Box(.12,.22,.16,P.k),0,-2.95,-.08);
+    sword.position.set(0,-.18,-.2);
+    sword.rotation.x=-.08;
+    armL.userData.hand.add(sword);
+    armL.userData.destroyerSword=sword;
   }else{                                                         // TRYTON (idêntico ao desenho)
     put(head,bev(.95,.95,.9,.3,P.m,2),0,.72,0);                  // cúpula do crânio
     put(head,bev(.2,.1,.8,.04,P.l),0,1.2,0);                     // crista central
@@ -2705,7 +2406,7 @@ function createBossR15(x,z,speed,type){
     group:outer,body,type,def,size,hips,torso,head,eye:eyes[0],eyes,eyeMat:M1?NPC_EYE_GRN:NPC_EYE_MAT,hover:def.fly||0,
     jump:0,jumpT:0,jx:0,jz:0,jsx:0,jsz:0,muzzle,legL,legR,armL,armR,meshes,barBack,barFill,
     hp:def.hp,center:3.6*size+(def.fly||0),radius:Math.max(1.15,1.2*def.scale),body_r:1.3,
-    special:4,windup:0,attack:null,nextAttack:0,rush:0,rushHit:false,rushX:0,rushZ:0,
+    special:1.4,windup:0,attack:null,nextAttack:0,rush:0,rushHit:false,rushX:0,rushZ:0,
     speed:(speed||.035)*60*def.speed*1.5,walkT:Math.random()*10,dir:outer.rotation.y,
     attackTimer:1.5+Math.random()*2,charge:0,burstLeft:0,burstTimer:0,recoil:0,flash:0,aim:0,
     sight:false,sightTimer:Math.random()*.25,strafe:Math.random()<.5?-1:1,strafeTimer:1+Math.random()*2,
@@ -2887,7 +2588,7 @@ function createNPC(x,z,speed,type="soldier"){
     group:outer,body,type,def,size,hips,torso,head,eye,eyes,eyeMat:def.eye?NPC_EYE_YEL:NPC_EYE_MAT,hover:def.fly||0,flyRanged:type==="scout"||type==="heavy",jump:0,jumpT:0,jx:0,jz:0,jsx:0,jsz:0,muzzle,legL,legR,armL,armR,meshes,barBack,barFill,
     hp:def.hp,
     center:3.6*size+(def.fly||0),radius:Math.max(1.15,(def.boss?1.2:1.55)*def.scale),body_r:def.boss?1.3:.85*def.scale,
-    special:4,windup:0,attack:null,nextAttack:0,rush:0,rushHit:false,rushX:0,rushZ:0,
+    special:1.4,windup:0,attack:null,nextAttack:0,rush:0,rushHit:false,rushX:0,rushZ:0,
     speed:(speed||.035)*60*def.speed*1.5,   // unidades por segundo
     walkT:Math.random()*10,
     dir:outer.rotation.y,
@@ -2990,28 +2691,58 @@ function updateNPCs(dt){
 
     /* ---- modo voo: decola quando o jogador está no ar ou em cima de um telhado e o segue em 3D ---- */
     const highTarget=!isPlayerDown&&pAlt>3.2;
-    if(highTarget&&!npc.flyMode&&!(npc.down>0)&&!(npc.airV>0)&&npc.jump<=0&&npc.rush<=0){npc.flyMode=true;npc.fyOff=(Math.random()-.5)*2.4;}
+    // Apenas um inimigo pode decolar por vez. O próximo só recebe autorização
+    // depois que o anterior pousar.
+    if(activeNpcFlyer&&!npcs.includes(activeNpcFlyer))activeNpcFlyer=null;
+    if(highTarget&&!activeNpcFlyer&&!npc.flyMode&&!(npc.down>0)&&!(npc.airV>0)&&npc.jump<=0&&npc.rush<=0){
+      activeNpcFlyer=npc;npc.flyMode=true;
+      npc.flyTimer=missionActive?NPC_FLIGHT_SECONDS_MISSION:NPC_FLIGHT_SECONDS_FREE;
+      npc.fyOff=(Math.random()-.5)*1.2;
+    }
     if(npc.flyMode&&!(npc.jump>0||npc.rush>0)){
+      npc.flyTimer=Math.max(0,(npc.flyTimer||0)-dt);
       const mdl=Math.hypot(npc.mdx||0,npc.mdz||0)||1,ahx=(npc.mdx||0)/mdl,ahz=(npc.mdz||0)/mdl;
       const clear=Math.max(obstacleTop(pos.x,pos.z,npc.body_r+.8),obstacleTop(pos.x+ahx*6,pos.z+ahz*6,npc.body_r+1.2));
-      let ty=clear>0?clear+1.6:0;                              // sobe por cima de prédios e torres no caminho
-      if(highTarget)ty=Math.max(ty,pAlt+(npc.def.boss?1.5:1.2)+(npc.fyOff||0));
+      let ty=clear>0?clear+1.6:0;
+      if(highTarget&&npc.flyTimer>0)ty=Math.max(ty,pAlt+(npc.def.boss?1.1:.8)+(npc.fyOff||0));
       ty=Math.min(ty,FLY_CEIL+4);
       const vmax=npc.def.boss?13:17;
       pos.y+=THREE.MathUtils.clamp((ty-pos.y)*3,-vmax,vmax)*dt;
       if(pos.y<0)pos.y=0;
-      if(!highTarget&&pos.y<=.12&&isFree(pos.x,pos.z,npc.body_r+.3)){pos.y=0;npc.flyMode=false;npc.airV=0;}   // jogador voltou ao chão: pousa
+      if(npc.flyTimer<=0||!highTarget){
+        npc.flyMode=false;npc.flyLanding=true;
+      }
+    }
+    if(npc.flyLanding){
+      pos.y=Math.max(0,pos.y-12*dt);
+      if(pos.y<=.02){
+        pos.y=0;npc.flyLanding=false;npc.airV=0;
+        if(activeNpcFlyer===npc)activeNpcFlyer=null;
+      }
     }
     npcJets(npc,!!npc.flyMode);
 
     /* ---- decidir para onde ir ---- */
     let mx=0,mz=0,pace=1;
     const faceX=dx/distance,faceZ=dz/distance;
-    if(!npc.sight||distance>npc.def.range+3){
+    if(npc.def.melee&&!npc.def.boss&&npc.sight&&!isPlayerDown){
+      // Inimigos corpo a corpo correm diretamente até o jogador para iniciar a briga.
+      npc.brawl=true;
+      const close=npc.body_r+1.25;
+      if(distance>close){
+        mx=faceX;mz=faceZ;
+        pace=npc.type==="scout"?(distance>12?1.9:1.55):(distance>12?1.0:.85);
+      }else{
+        // Mantém a pressão de perto, sem ficar apenas circulando o jogador.
+        mx=-faceZ*npc.strafe*.12;
+        mz= faceX*npc.strafe*.12;
+        pace=.12;
+      }
+    }else if(!npc.sight||distance>npc.def.range+3){
       if(npc.flyMode){mx=dx;mz=dz;}                 // voando: vai direto, sem caminho pelo chão
       else{const t=navTarget(pos);mx=t.x-pos.x;mz=t.z-pos.z;}
-    }else if((npc.brawl=!!npc.def.melee&&(npc.def.ranged===false||distance<14))||npc.def.boss){
-      const close=npc.body_r+(npc.def.boss?3.5:1.6);   // pressiona o jogador, como em Devastation
+    }else if(npc.def.boss){
+      const close=npc.body_r+3.5;
       if(distance>close){mx=faceX-faceZ*npc.strafe*.3;mz=faceZ+faceX*npc.strafe*.3;pace=distance>8?1.7:1.1;}
       else{mx=-faceZ*npc.strafe;mz=faceX*npc.strafe;pace=.4;}
     }else if(distance<npc.def.range*.55){
@@ -3080,7 +2811,7 @@ function updateNPCs(dt){
     if(npc.def.melee&&!npc.def.boss){              // soco com aviso (olhos piscam): esquive na hora certa!
       npc.mCd=(npc.mCd||0)-dt;
       if(npc.mWind>0){npc.mWind-=dt;if(npc.mWind<=0)npcStrike(npc,faceX,faceZ);}
-      else if(npc.mCd<=0&&npc.sight&&distance<npc.body_r+3.2&&npc.stagger<=0&&!isPlayerDown){npc.mWind=npc.def.melee.wind;npc.charge=0;npc.burstLeft=0;}
+      else if(npc.mCd<=0&&npc.sight&&distance<npc.body_r+2.5&&npc.stagger<=0&&!isPlayerDown){npc.mWind=npc.def.melee.wind;npc.charge=0;npc.burstLeft=0;}
     }
     if(npc.charge>0){
       npc.charge-=dt;
@@ -3152,7 +2883,7 @@ function updateNPCs(dt){
 function npcStrike(npc,fx,fz){
   npc.kbx+=fx*14;npc.kbz+=fz*14;npc.mCd=npc.def.melee.cd*(.8+Math.random()*.5);Sound.swing();
   const p=npc.group.position;
-  if(!isPlayerDown&&Math.hypot(player.position.x-p.x,player.position.z-p.z)<npc.body_r+3.6&&Math.abs(p.y-playerAlt())<6){
+  if(!isPlayerDown&&Math.hypot(player.position.x-p.x,player.position.z-p.z)<npc.body_r+3.0&&Math.abs(p.y-playerAlt())<6){
     takePlayerDamage(npc.def.melee.dmg);camShake=Math.max(camShake,.35);
     spawnHitFx(new THREE.Vector3(player.position.x,playerAlt()+2,player.position.z),0xff7a3a);
   }
@@ -3323,7 +3054,7 @@ const ATK_BOSS={
   boss2:{slash:"⚠ ESPADA GIGANTE — AFASTE-SE!",ring:"⚠ SUPER-RAJADA — ESQUIVE (Q)!",rush:"⚠ GRANDE SOCO — SAIA DA LINHA!"}
 };
 const ATK_NAME={shock:"⚠ ONDA DE CHOQUE — PULE!",ring:"⚠ CHUVA DE LANÇAS — ESQUIVE (Q)!",rush:"⚠ INVESTIDA — SAIA DA LINHA!",summon:"⚠ REFORÇOS CHEGANDO!",smash:"⚠ COMBO BRUTAL — ESQUIVE (Q) NA HORA CERTA!"};
-const BOSS_WIND=[.8,.62,.48],BOSS_CD=[2.8,2.1,1.5];
+const BOSS_WIND=[.68,.52,.4],BOSS_CD=[1.9,1.5,1.15];
 const BOSS_LISTS={
   boss1:[["missiles","jump"],["missiles","jump","rush"],["jump","missiles","rush","summon"]],
   boss2:[["rush","ring"],["slash","rush","ring"],["slash","ring","rush","slash","summon"]],
@@ -3392,7 +3123,7 @@ function updateBoss(npc,dt,distance,dx,dz){
     else if(a==="jump"){npc.jump=1;npc.jumpT=0;npc.jsx=pos.x;npc.jsz=pos.z;}
     else{npc.rush=.75;npc.rushHit=false;}
     npc.special=BOSS_CD[ph-1]*(npc.def.reflex||1);
-    if(ph>=2&&a!=="summon"&&Math.random()<(ph>=3?.55:.3))npc.special=.7;   // combo encadeado na fase 3
+    if(ph>=2&&a!=="summon"&&Math.random()<(ph>=3?.7:.45))npc.special=.5;   // combo encadeado na fase 3
     return;
   }
   npc.special-=dt;
@@ -3400,7 +3131,7 @@ function updateBoss(npc,dt,distance,dx,dz){
   const list=BOSS_LISTS[npc.type][ph-1];
   npc.attack=list[npc.nextAttack++%list.length];
   if(npc.flyMode&&npc.attack==="jump")npc.attack="missiles";   // salto esmagador só no chão
-  if(distance<9&&Math.random()<.6)npc.attack="smash";
+  if(distance<12&&Math.random()<.8)npc.attack="smash";
   if((npc.attack==="rush"||npc.attack==="laser")&&!npc.sight)npc.attack="ring";
   npc.windupMax=npc.windup=BOSS_WIND[ph-1]*(npc.def.reflex||1);
   npc.rushX=dx/distance;npc.rushZ=dz/distance;
@@ -3465,6 +3196,9 @@ function removeNPC(npc){
    ========================================================= */
 let npcs=[];
 let enemiesRemaining=0;
+let activeNpcFlyer=null;
+const NPC_FLIGHT_SECONDS_FREE=3.4;
+const NPC_FLIGHT_SECONDS_MISSION=1.9;
 let missionActive=false;
 let activeMissionIndex=-1;
 let missionWave=0;
@@ -3493,7 +3227,7 @@ const heatFillEl=document.getElementById("heatFill");
 const heatStatusEl=document.getElementById("heatStatus");
 const damageOverlayEl=document.getElementById("damageOverlay");
 let playerHealth=100,isPlayerDown=false;
-let deathT=0,gameOverShown=false;
+let deathT=0,gameOverShown=false,deathCineStarted=false;
 
 const combatLineEl=document.getElementById("combatLine"),heatLineEl=document.getElementById("heatLine");
 function updateCombatHUD(){
@@ -3538,6 +3272,7 @@ function takePlayerDamage(amount){
     isPlayerDown=true;
     deathT=0;
     gameOverShown=false;
+    deathCineStarted=false;
     clearKeys();
     stopShooting();
     cancelSword();dashTime=0;flying=false;shieldUp=false;gryBoost=0;gryBoostCD=0;
@@ -3603,7 +3338,7 @@ function startMission(index){
   Sound.setTheme("mission");
   levelToken++;
   for(const npc of [...npcs])removeNPC(npc);
-  npcs=[];
+  npcs=[];activeNpcFlyer=null;
   clearPortals();
   buildNav();
   for(const w of shockwaves){scene.remove(w.mesh);w.mesh.material.dispose();}
@@ -3897,26 +3632,29 @@ function swordHit(){
   const reach=isHammer()?(finisher?7.2:5.1):isBlack()?6.4:isGryder()?(finisher?7:5.8):5;
   const arc=finisher?-1:st===2?-.88:st===5?.55:0;
   const KB=[7,8,12,22,3,17],STAG=[.38,.42,.5,1.05,.9,.65];
-  let hits=0,interrupted=false;
-  for(const n of [...npcs]){
+  let hits=0,interrupted=false,best=null,bestD=Infinity,bestDx=0,bestDz=0;
+  for(const n of npcs){
     const dx=n.group.position.x-player.position.x,dz=n.group.position.z-player.position.z;
     const d=Math.hypot(dx,dz);
     if(Math.abs(n.group.position.y-playerAlt())>7.5)continue;
     if(d>reach+n.body_r+(n.def.boss?1.5:0))continue;
     if(d>1.5&&(dx*fx+dz*fz)/d<arc)continue;
-    hits++;
+    if(d<bestD){best=n;bestD=d;bestDx=dx;bestDz=dz;}
+  }
+  if(best){
+    const n=best,dx=bestDx,dz=bestDz;hits=1;
     if(!n.def.boss&&(n.charge>0||n.burstLeft>0||n.windup>0||n.rush>0))interrupted=true;
     damageNPC(n,damage,{dx,dz,kb:KB[st]*(swing.counter?1.4:1)*(isHammer()?1.5:1)*(heavy?1.35:1),stag:STAG[st]*(heavy?1.45:1),big:heavy,counter:swing.counter});
     slashFx(n,st,finisher);
-    if(!npcs.includes(n)){                          // morreu com este golpe
+    if(!npcs.includes(n)){
       if(finisher&&!n.def.boss&&(enemiesRemaining<=0||Math.random()<.45))startFinisherCam(n);
-      continue;
-    }
-    n.punch=1;
-    if(!n.def.boss){                                 // reações: torção, lançamento, queda
-      n.twist=(st===1?-1:1)*(st===2?.9:.6);
-      if(st===4&&!n.def.melee?.heavy){n.airV=Math.max(n.airV||0,13);}
-      if(finisher||st===5)n.downNext=true;
+    }else{
+      n.punch=1;
+      if(!n.def.boss){
+        n.twist=(st===1?-1:1)*(st===2?.9:.6);
+        if(st===4&&!n.def.melee?.heavy)n.airV=Math.max(n.airV||0,13);
+        if(finisher||st===5)n.downNext=true;
+      }
     }
   }
   if(hits){
@@ -4051,6 +3789,8 @@ blackBack.position.set(0,1.5,.98);blackBack.visible=false;torso.add(blackBack);
 
 function setBlades(v){
   const black=isBlack(),ham=isHammer(),gry=isGryder();
+  const bladeMode=inventoryCombatMode==="weapon"||inventoryCombatMode==="blades"||inventoryCombatMode==="gryder-blade"||(inventoryCombatMode==="fists"&&ham);
+  if(!bladeMode){sword.visible=false;swordBack.visible=false;gSword.visible=false;gSwordBack.visible=false;blackR.visible=blackL.visible=false;blackBack.visible=false;return;}
   sword.visible=v&&!black&&!ham&&!gry;swordBack.visible=!v&&!black&&!ham&&!gry;
   gSword.visible=v&&gry;gSwordBack.visible=!v&&gry;
   blackR.visible=blackL.visible=v&&black;
@@ -4106,22 +3846,28 @@ function fireLasers(){
   if(mode!==MODE.ROBOT||spawning||isPlayerDown||laserCD>0)return;
   laserCD=isGryder()?1.5:2;laserFace=.55;eyePulse=1;
   computeAim();
-  let hits=0;
-  laserPoints().forEach((pt,i)=>{
-    pt.o.getWorldPosition(_lo);
-    _ld.copy(aimDirFrom(_lo));
+  let target=null,targetDamage=0,targetBig=false,targetDistance=Infinity;
+  const points=laserPoints();
+  // A mira central escolhe um único alvo. Os demais feixes são apenas visuais.
+  if(points.length){
+    points[0].o.getWorldPosition(_lo);_ld.copy(aimDirFrom(_lo));
+    laserRay.set(_lo,_ld);laserRay.near=0;laserRay.far=LASER_RANGE;
+    const wall=laserRay.intersectObjects(worldColliders,false)[0],limit=wall?wall.distance:LASER_RANGE;
+    for(const n of npcs){
+      _lp.set(n.group.position.x,n.group.position.y+n.center,n.group.position.z).sub(_lo);
+      const t=_lp.dot(_ld);if(t<0||t>limit)continue;
+      _le.copy(_ld).multiplyScalar(t).sub(_lp);
+      const miss=_le.length();
+      if(miss<=n.radius+.35&&t<targetDistance){target=n;targetDistance=t;}
+    }
+    if(target){targetDamage=points.reduce((sum,p)=>sum+p.dmg,0);targetBig=targetDamage>=3;}
+  }
+  if(target)damageNPC(target,targetDamage,{big:targetBig});
+  points.forEach((pt,i)=>{
+    pt.o.getWorldPosition(_lo);_ld.copy(aimDirFrom(_lo));
     if(i>0)_ld.applyAxisAngle(UP_AXIS,(i%2?1:-1)*.01*i).normalize();
     laserRay.set(_lo,_ld);laserRay.near=0;laserRay.far=LASER_RANGE;
-    const wh=laserRay.intersectObjects(worldColliders,false)[0];
-    const len=wh?wh.distance:LASER_RANGE;
-    for(const n of [...npcs]){
-      _lp.set(n.group.position.x,n.group.position.y+n.center,n.group.position.z).sub(_lo);
-      const t=_lp.dot(_ld);
-      if(t<0||t>len)continue;
-      _le.copy(_ld).multiplyScalar(t).sub(_lp);
-      if(_le.lengthSq()>(n.radius+.35)*(n.radius+.35))continue;
-      damageNPC(n,pt.dmg,{big:pt.dmg>=3});hits++;
-    }
+    const wh=laserRay.intersectObjects(worldColliders,false)[0],len=wh?wh.distance:LASER_RANGE;
     _lm.copy(_lo).addScaledVector(_ld,len);
     if(i===0||wh)spawnHitFx(_lm.clone(),isGryder()?0x35c8ff:0xffd21c);
     addBeam(_lo,_ld.clone(),len,isGryder()?pt.r*1.5:pt.r,isGryder()?0x35c8ff:0xffd21c);
@@ -4366,12 +4112,15 @@ function fireShoulder(){
 }
 function explodeShell(pos){
   const R=6.5;
-  for(const n of [...npcs]){
+  let target=null,targetDistance=Infinity;
+  for(const n of npcs){
     _sp.set(n.group.position.x,n.group.position.y+n.center,n.group.position.z);
     const d=_sp.distanceTo(pos);
-    if(d>R+n.radius)continue;
-    const f=1-.5*Math.min(1,d/(R+n.radius));
-    damageNPC(n,4*f,{dx:n.group.position.x-pos.x,dz:n.group.position.z-pos.z,kb:14*f,stag:.45,big:true});
+    if(d<=R+n.radius&&d<targetDistance){target=n;targetDistance=d;}
+  }
+  if(target){
+    const f=1-.5*Math.min(1,targetDistance/(R+target.radius));
+    damageNPC(target,4*f,{dx:target.group.position.x-pos.x,dz:target.group.position.z-pos.z,kb:14*f,stag:.45,big:true});
   }
   spawnHitFx(pos.clone(),0xff8a1f);spawnHitFx(pos.clone(),0xffd21c);
   const m=new THREE.Mesh(BOOM_GEO,new THREE.MeshBasicMaterial({color:0xffa030,transparent:true,opacity:.85,blending:THREE.AdditiveBlending,depthWrite:false}));
@@ -4424,6 +4173,7 @@ const WEAPONS=[
   {name:"LANÇA DO REI",xp:600,interval:.19,mag:48,heat:8, spread:[-.045,0,.045], damage:2,pierce:true, color:0xffb23d}
 ];
 let weaponLevel=0,weaponXp=0,combo=0,comboTimer=0;
+let inventoryCombatMode="weapon"; // weapon = arsenal equipado; fists = somente combate corporal
 /* peças que aparecem na arma conforme ela evolui */
 const gunUpgrades=[
   {from:1,o:put(gunPivot,bev(.12,.12,.9,.03,GUN_GLOW_MAT),0,-.3,-1.8)},
@@ -4587,7 +4337,6 @@ addEventListener("keydown",e=>{
   keys[k]=true;
   if(k==="c"&&!e.repeat)camShoulder*=-1;
   if(k==="r"&&!e.repeat)startReload();
-  if(k==="e"&&!e.repeat)swordAttack();
   if(k==="q"&&!e.repeat)dash();
   if(selectedChar==="celeste"||selectedChar==="martelo"){
     if(k==="v"&&!e.repeat)toggleFlight();
@@ -4838,7 +4587,10 @@ function updatePlayerDeathAnimation(dt){
   robot.position.y=ROBOT_GROUND_Y*(1-e*.42);
   robot.rotation.z=THREE.MathUtils.lerp(robot.rotation.z,.52,e*.9);
   camShake=Math.max(camShake,e*.18);
-  if(deathT>=2.45&&!gameOverShown)showGameOver();
+  if(deathT>=1.55&&!deathCineStarted&&!gameOverShown){
+    deathCineStarted=true;
+    if(!Cine.defeat(()=>showGameOver()))showGameOver();
+  }
 }
 
 function easeOutBack(x){
@@ -4882,11 +4634,16 @@ function lookDelta(dx,dy,yawK,pitchK){
   cameraPitch=THREE.MathUtils.clamp(cameraPitch+dy*pitchK*m,PITCH_MIN,PITCH_MAX);
 }
 
+function primaryCombatAction(){
+  if(!gameStarted||paused||isPlayerDown||Cine.active)return;
+  if(inventoryCombatMode==="fists"||inventoryCombatMode==="blades"||inventoryCombatMode==="gryder-blade")swordAttack();
+  else if(inventoryCombatMode==="weapon"||inventoryCombatMode==="shoulder")shoot();
+}
 addEventListener("mousedown",e=>{
   mouseDown=true;lastX=e.clientX;lastY=e.clientY;
   mouseDownX=e.clientX;mouseDownY=e.clientY;mouseDownTime=performance.now();
-  if(pointerLocked&&gameStarted&&!isPlayerDown&&!Cine.active&&e.button===0){fireHeld=true;shoot();}
-  if(gameStarted&&!Cine.active&&e.button===2)aimHeld=true;
+  if(pointerLocked&&gameStarted&&!isPlayerDown&&!Cine.active&&e.button===0){fireHeld=inventoryCombatMode==="weapon"||inventoryCombatMode==="shoulder";primaryCombatAction();}
+  if(gameStarted&&!Cine.active&&e.button===2&&inventoryCombatMode!=="fists")aimHeld=true;
 });
 addEventListener("mouseup",e=>{
   mouseDown=false;
@@ -4895,7 +4652,7 @@ addEventListener("mouseup",e=>{
   if(!gameStarted||pointerLocked)return;
   const dist=Math.hypot(e.clientX-mouseDownX,e.clientY-mouseDownY);
   const held=performance.now()-mouseDownTime;
-  if(e.button===0&&dist<6&&held<400&&!Cine.active){shoot();requestLock();}
+  if(e.button===0&&dist<6&&held<400&&!Cine.active){primaryCombatAction();requestLock();}
 });
 addEventListener("mousemove",e=>{
   if(pointerLocked){
@@ -5345,11 +5102,58 @@ const Cine=(()=>{
     ]);
   }
 
+  /* ---- 5) DERROTA: os vilões tomam a cidade ---- */
+  function defeat(done){
+    // Não cria figurantes se outra cutscene já estiver em execução.
+    if(active)return false;
+    const px=player.position.x,pz=player.position.z;
+    const villains=[];
+    const specs=[
+      {type:"boss1",x:px+24,z:pz-20},
+      {type:"boss3",x:px-22,z:pz-26},
+      {type:"boss2",x:px+3,z:pz-38}
+    ];
+    for(const a of specs){
+      const n=createNPC(a.x,a.z,0,a.type);
+      n.group.visible=true;
+      n.group.rotation.y=Math.atan2(px-a.x,pz-a.z);
+      villains.push(n);
+    }
+    const clean=()=>{
+      for(const n of villains){
+        if(n.group.parent)removeNPC(n);
+        n.group.visible=false;
+        if(n.barBack)n.barBack.visible=false;
+        if(n.barFill)n.barFill.visible=false;
+      }
+      villains.length=0;
+    };
+    const boom=(x,y,z,big=true)=>()=>{spawnImpact(V(px+x,y,pz+z),big);if(big)Sound.overheat();};
+    const skyline=V(px,12,pz-18);
+    const started=play([
+      {d:2.6,fov:54,blend:.5,card:["GLADIADOR DERROTADO","A cidade ficou sem proteção"],
+        cam:cam(K(V(px+9,5,pz+12)),K(V(px+20,17,pz+28)),K(V(px,2,pz)),K(skyline)),
+        start(){Sound.setTheme("boss");},
+        ev:[[.25,boom(-13,8,-25)],[.65,boom(12,12,-32)]]},
+      {d:3.1,fov:48,roll:.025,cam:cam(K(V(px+34,22,pz-10)),K(V(px+15,12,pz-42)),K(V(px,8,pz-30)),K(V(px,10,pz-24))),
+        say:["NARRADOR","Sem o Gladiador, os inimigos avançam sobre a cidade.","#ffb347"],
+        ev:[[.12,boom(-19,5,-35)],[.38,boom(18,7,-44)],[.72,boom(2,15,-52)]]},
+      {d:3.2,fov:42,cam:orb(()=>V(px,5,pz-31),25,17,-.9,.7,5,12,5),
+        say:["MAGNAR","A resistência acabou. Esta cidade agora pertence a nós.","#ff654f"],
+        run(w){for(const n of villains){const g=n.group;g.position.x+=(px-g.position.x)*Math.min(1,w*.08);g.position.z+=(pz-18-g.position.z)*Math.min(1,w*.08);}}},
+      {d:2.8,fov:46,card:["A CIDADE CAIU","Os vilões dominaram a região"],
+        cam:orb(()=>V(px,8,pz-28),18,34,.4,1.5,4,16,4),
+        ev:[[.18,boom(-10,10,-38)],[.48,boom(14,6,-30)],[.78,boom(0,18,-48)]]}
+    ],()=>{clean();Sound.setTheme("normal");if(done)done();});
+    if(!started)clean();
+    return started;
+  }
+
   /* ---- 5) TRANSFORMAÇÃO DO HERÓI (1ª vez de cada direção) ---- */
 
   return{
     get active(){return active},
-    update,intro,bossIntro,phaseChange,bossFinale,
+    update,intro,bossIntro,phaseChange,bossFinale,defeat,
     key(k){if(k==="enter")finish();}
   };
 })();
@@ -5420,7 +5224,7 @@ function retryFromGameOver(){
   for(const p of enemyProjectiles){scene.remove(p.mesh);}
   enemyProjectiles.length=0;
   clearPickups();
-  playerHealth=100;isPlayerDown=false;deathT=0;gameOverShown=false;
+  playerHealth=100;isPlayerDown=false;deathT=0;gameOverShown=false;deathCineStarted=false;
   mode=MODE.ROBOT;robot.visible=true;flying=false;
   resetRobotTransformPose();
   ammo=MAGAZINE_SIZE;isReloading=false;reloadTimer=0;
@@ -5476,7 +5280,8 @@ playBtn.addEventListener("click",()=>{
   if(gameStarted)return;
 
   Sound.activate().then(ok=>{
-    if(ok){Sound.leaveMenu();if(gameStarted)Sound.ensureMusic();}
+    if(ok){Sound.leaveMenu();Sound.ensureMusic();audioUnlockBtn.textContent="✓ SOM ATIVADO";audioUnlockBtn.classList.add("ok");}
+    else{audioUnlockBtn.textContent="TENTAR ATIVAR SOM";}
   });
   requestLock();
 
@@ -5497,6 +5302,72 @@ playBtn.addEventListener("click",()=>{
     menuOverlay.style.display="none";
   },780);
 },{once:true});
+// Exposição controlada para a interface do inventário.
+Object.defineProperties(window,{gameStarted:{configurable:true,get:()=>gameStarted},paused:{configurable:true,get:()=>paused},selectedChar:{configurable:true,get:()=>selectedChar}});
+window.requestLock=()=>requestLock();
+window.swordAttack=()=>swordAttack();
+window.setInventoryCombatMode=(mode)=>{
+  // Modos de equipamento são validados pelo personagem ativo.
+  const allowed=({martelo:['fists','shoulder'],celeste:['fists','weapon','blades','shield'],gryder:['fists','gryder-blade']})[selectedChar]||['fists'];
+  if(!allowed.includes(mode))mode='fists';
+  inventoryCombatMode=mode;
+  const weaponSelected=mode==="weapon"||mode==="shoulder";
+  wantFire=false;fireHeld=false;aimHeld=false;aimTimer=0;aimBlend=0;isShooting=false;
+  gunPivot.visible=false;gunHolster.visible=false;gunFlash.visible=false;
+  shoulderCannon.visible=mode==="shoulder"&&isHammer();
+  setBlades((mode==="blades"&&selectedChar==="celeste")||(mode==="gryder-blade"&&selectedChar==="gryder"));
+  if(mode==="weapon"&&selectedChar==="celeste")gunHolster.visible=true;
+  return inventoryCombatMode;
+};
 </script>
+
+<style id="inventory-combat-style">
+#arsenalOverlay{position:fixed;inset:0;z-index:120;display:none;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,rgba(25,29,34,.58),rgba(0,0,0,.84));font-family:Arial,sans-serif;color:#fff;backdrop-filter:blur(2px)}
+#arsenalOverlay.open{display:flex}#arsenalPanel{position:relative;width:min(650px,94vw);height:min(650px,94vw);max-height:82vh;max-width:82vh;display:flex;align-items:center;justify-content:center}
+#arsenalTitle{position:absolute;top:2%;left:50%;transform:translateX(-50%);font-size:13px;letter-spacing:4px;font-weight:900;color:#ddd;text-shadow:0 2px 5px #000;white-space:nowrap}
+#arsenalWheel{position:relative;width:100%;height:100%;border-radius:50%;background:radial-gradient(circle,#15191e 0 27%,#090c10 27.5% 48%,rgba(0,0,0,.8) 49% 100%);border:2px solid #aeb5bd;box-shadow:0 0 0 5px #1119,0 0 45px #000;}
+#arsenalWheel:before{content:"";position:absolute;inset:8%;border-radius:50%;border:1px solid #737b84;box-shadow:inset 0 0 22px #000}
+#arsenalCenter{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:29%;text-align:center;pointer-events:none}
+#arsenalCenter strong{display:block;font-size:clamp(12px,2.2vw,19px);letter-spacing:2px;text-shadow:0 2px 5px #000}#arsenalCenter span{display:block;margin-top:8px;color:#bfc5cc;font-size:clamp(9px,1.3vw,12px);letter-spacing:1px}
+.arsenalSlot{position:absolute;width:27%;height:23%;transform:translate(-50%,-50%);border:1px solid #929aa3;background:linear-gradient(145deg,rgba(71,78,86,.92),rgba(19,23,28,.96));color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;cursor:pointer;clip-path:polygon(10% 0,90% 0,100% 18%,100% 82%,90% 100%,10% 100%,0 82%,0 18%);text-align:center;text-shadow:0 2px 3px #000;transition:background .12s,filter .12s}
+.arsenalSlot:hover,.arsenalSlot.active{background:linear-gradient(145deg,#aeb7c1,#4d555e);color:#fff;filter:brightness(1.22);outline:2px solid #fff;outline-offset:-4px}
+.arsenalSlot .weaponIcon{font-size:clamp(20px,4vw,34px);line-height:1}.arsenalSlot b{font-size:clamp(8px,1.3vw,12px);letter-spacing:.7px}.arsenalSlot small{font-size:9px;color:#d5d9de}
+#arsenalSlot1{left:50%;top:14%}#arsenalSlot2{left:80%;top:29%}#arsenalSlot3{left:80%;top:70%}#arsenalSlot4{left:50%;top:86%}#arsenalSlot5{left:20%;top:70%}#arsenalSlot6{left:20%;top:29%}
+#arsenalHelp{position:absolute;bottom:-8%;left:50%;transform:translateX(-50%);font-size:11px;color:#d0d4d8;text-align:center;white-space:nowrap;text-shadow:0 2px 4px #000}
+#arsenalClose{position:absolute;right:0;top:0;border:1px solid #aaa;background:#171b20;color:#fff;padding:8px 12px;font-weight:bold;cursor:pointer}
+#combatHint{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:12;padding:8px 13px;background:#090e16d9;border:1px solid #ffffff45;color:#fff;font:12px Arial;pointer-events:none;opacity:0;transition:opacity .2s}#combatHint.show{opacity:1}
+@media(max-width:520px){#arsenalHelp{white-space:normal;width:90%;bottom:-13%}#arsenalClose{font-size:10px;padding:6px}}
+</style>
+<div id="arsenalOverlay" aria-hidden="true"><section id="arsenalPanel"><div id="arsenalTitle">SELEÇÃO DE ARMAS</div><button id="arsenalClose">FECHAR · TAB</button><div id="arsenalWheel"><div id="arsenalCenter"><strong id="arsenalCharacter">PERSONAGEM</strong><span id="arsenalSelected">SELECIONE UM ITEM</span></div><div id="arsenalSlots"></div></div><div id="arsenalHelp">TAB · abrir/fechar &nbsp; | &nbsp; Clique em um espaço para equipar</div></section></div>
+<div id="combatHint"></div>
+<script id="inventory-combat-system">
+(()=>{
+ const overlay=document.getElementById('arsenalOverlay'),slots=document.getElementById('arsenalSlots'),charName=document.getElementById('arsenalCharacter'),selectedName=document.getElementById('arsenalSelected'),help=document.getElementById('arsenalHelp'),hint=document.getElementById('combatHint');
+ if(!overlay||!slots)return;
+ const kits={
+  // Inventário individual: cada personagem mostra somente o próprio arsenal.
+  martelo:{name:'HAMMERSTRYKE',items:[['👊','SOCO / MARTELO','Martelo integrado','fists'],['◉','CANHÃO DE OMBRO','Arma pesada','shoulder']]},
+  celeste:{name:'GLADIADOR',items:[['👊','SOCOS','Corpo a corpo','fists'],['➤','LANÇA SOLAR','Arma principal','weapon'],['⚔','LÂMINAS DE ENERGIA','Arma corpo a corpo','blades'],['⬟','ESCUDO','Defesa','shield']]},
+  gryder:{name:'GRYDER',items:[['👊','SOCO','Corpo a corpo','fists'],['⚔','ESPADA RELÂMPAGO','Arma corpo a corpo','gryder-blade']]},
+ };
+ let chosen=0;
+ function current(){return kits[window.selectedChar]||kits.martelo}
+ window.onInventoryCharacterChanged=()=>{chosen=0;window._inventoryFists=true;window._inventoryBlocksGun=true;render();};
+ function choose(i){const data=current();if(i>=data.items.length)return;chosen=i;const item=data.items[i],kind=item[3]||'other';window.setInventoryCombatMode?.(kind);selectedName.textContent=item[1];render();help.textContent=kind==='fists'?(window.selectedChar==='martelo'?'Martelo integrado: é o ataque corpo a corpo mais forte.':'Modo soco: armas e espadas ocultas; clique para atacar.'):'Equipamento selecionado: '+item[1]+'.';}
+ function render(){const data=current();charName.textContent=data.name;slots.innerHTML='';data.items.forEach((it,i)=>{const b=document.createElement('button');b.id='arsenalSlot'+(i+1);b.className='arsenalSlot'+(i===chosen?' active':'');b.innerHTML='<span class="weaponIcon">'+it[0]+'</span><b>'+it[1]+'</b><small>'+(i+1)+'</small>';b.addEventListener('click',()=>choose(i));slots.appendChild(b)});selectedName.textContent=data.items[chosen]?.[1]||'SELECIONE UM ITEM';}
+ function open(){if(!window.gameStarted||window.paused)return;render();overlay.classList.add('open');overlay.setAttribute('aria-hidden','false');if(document.pointerLockElement)document.exitPointerLock();}
+ function close(){overlay.classList.remove('open');overlay.setAttribute('aria-hidden','true');if(window.gameStarted&&!window.paused)window.requestLock?.();}
+ document.getElementById('arsenalClose').addEventListener('click',close);overlay.addEventListener('click',e=>{if(e.target===overlay)close()});
+ window.addEventListener('keydown',e=>{if(e.key==='Tab'&&window.gameStarted&&!window.paused){e.preventDefault();e.stopImmediatePropagation();overlay.classList.contains('open')?close():open();return;}if(!overlay.classList.contains('open'))return;if(['1','2','3','4','5','6'].includes(e.key)){e.preventDefault();choose(Number(e.key)-1);}if(e.key==='Escape'){e.preventDefault();close();}},true);
+ // Modo soco bloqueia disparos, mira, recarga, lasers e alternância de espada.
+ window.addEventListener('keydown',e=>{if(overlay.classList.contains('open')){e.stopImmediatePropagation();return;}if(!window.gameStarted||window.paused)return;const k=e.key.toLowerCase();if(window._inventoryFists&&(k==='r'||k==='g'||k==='t')){e.preventDefault();e.stopImmediatePropagation();}},true);
+ window.addEventListener('mousedown',e=>{if(overlay.classList.contains('open')){e.preventDefault();e.stopImmediatePropagation();}},true);
+ window.addEventListener('mouseup',e=>{if(overlay.classList.contains('open')){e.preventDefault();e.stopImmediatePropagation();}},true);
+ window.addEventListener('contextmenu',e=>{if(window._inventoryFists){e.preventDefault();e.stopImmediatePropagation();}},true);
+ const oldSetter=window.setInventoryCombatMode;window.setInventoryCombatMode=(mode)=>{window._inventoryFists=mode==='fists';window._inventoryBlocksGun=mode!=='weapon'&&mode!=='shoulder';return oldSetter?.(mode);};
+ // Ataques agora são executados pelo clique esquerdo do mouse, conforme o item equipado.
+})();
+</script>
+
 </body>
 </html>
