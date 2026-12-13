@@ -417,11 +417,14 @@ import * as THREE from "three";
    SISTEMA DE ÁUDIO RECONSTRUÍDO — Web Audio API
    Música procedural original + efeitos sintetizados.
    ========================================================= */
+const LASER_B64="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IdtZkaqy02emueZllmwMmu2h2hWZtnIU6zdpTFLFvlmqkFwmQyECykq7G1IKJarr2GFI2JpRMsdv//uUZLeJ89daQytJMXQvQAhQAAAACtl0+oeEa8ljsV7AEAwBjbHBPSq8NqVVv1lIwGGUaGoZyNuM2zRZV9vao23ssMtYas20AjJuxm2FMrGWzGbUm2OMsMm4aszMwEKgr4zMGFdUwUcdMdCCglqiyqqqpKxkx4VSY9j7ApUmPsUqR1VikpNS9ekyl9UKJZSNT6TVaFPVAx7dVYBGX0KArhV+qparQp+upGtXX4YUy1X6AuuuzVavf6oUBUKv61cKqqoCeYVxosBxEjQFFRZ/9lICFyJkBBIVMmRYX/xRpoChUWNGgqKEnxX/CQqZMgsLhkyCwsIzP6xaaBkUJGgKFRIaNCoogA2pAERyyX/lkv/AYIFU+ywFU+yggQkiwsKnFiooJKhYV1ijcWZrFG6mf////+K9QvVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//uURLiAgupaPKhjG3JbDBeABAMCR8gCviCEYADDi5dkEAwMVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//uUZFGP8AAAaQAAAAgAAA0gAAABAAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV";
 const Sound=(()=>{
   let ctx=null,master=null,musicBus=null,sfxBus=null;
   let masterVolume=.82,muted=false,musicStarted=false,musicStarting=false;
   let musicTimer=null,nextNote=0,step=0,theme="menu",menuMode=true;
   let noiseBuffer=null;
+  // Camadas contínuas do voo: turbina central + propulsores independentes nos pés.
+  let flightNodes=null;
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   const midi=n=>440*Math.pow(2,(n-69)/12);
 
@@ -437,6 +440,15 @@ const Sound=(()=>{
       musicBus=ctx.createGain();musicBus.gain.value=.62;
       sfxBus=ctx.createGain();sfxBus.gain.value=.8;
       musicBus.connect(master);sfxBus.connect(master);master.connect(comp);comp.connect(ctx.destination);
+      // Reverb curto (eco de arena) só nos efeitos: dá corpo e espaço aos sons
+      try{
+        const len=Math.floor(ctx.sampleRate*1.1),ir=ctx.createBuffer(2,len,ctx.sampleRate);
+        for(let c=0;c<2;c++){const d=ir.getChannelData(c);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.6);}
+        const conv=ctx.createConvolver();conv.buffer=ir;
+        const send=ctx.createGain();send.gain.value=.15;
+        sfxBus.connect(send);send.connect(conv);conv.connect(master);
+      }catch(e){console.warn("Reverb indisponível:",e);}
+      loadLaser();
       ctx.addEventListener("statechange",()=>{
         if(ctx.state==="running"&&musicStarted){
           if(!musicTimer)musicTimer=setInterval(schedule,35);
@@ -464,14 +476,18 @@ const Sound=(()=>{
     g.gain.exponentialRampToValueAtTime(Math.max(.0002,peak),t+Math.max(.003,a));
     g.gain.exponentialRampToValueAtTime(.0001,t+Math.max(.025,a+d));
   }
-  function osc(t,f0,f1,dur,vol,wave="sawtooth",dest=sfxBus){
+  function osc(t,f0,f1,dur,vol,wave="sawtooth",dest=sfxBus,opt){
     if(!ctx||ctx.state!="running")return;
     try{
       const o=ctx.createOscillator(),g=ctx.createGain();
       o.type=wave;o.frequency.setValueAtTime(Math.max(20,f0),t);
       if(f1!==f0)o.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t+dur);
-      envelope(g,t,.008,Math.max(.02,dur-.008),vol);
-      o.connect(g);g.connect(dest);o.start(t);o.stop(t+dur+.04);
+      if(opt&&opt.det)o.detune.value=opt.det;
+      envelope(g,t,(opt&&opt.atk)||.008,Math.max(.02,dur-.008),vol);
+      let out=g;o.connect(g);
+      if(opt&&opt.lp){const f=ctx.createBiquadFilter();f.type="lowpass";f.frequency.value=opt.lp;g.connect(f);out=f;}
+      if(opt&&opt.pan&&ctx.createStereoPanner){const p=ctx.createStereoPanner();p.pan.value=opt.pan;out.connect(p);out=p;}
+      out.connect(dest);o.start(t);o.stop(t+dur+.04);
     }catch(e){console.warn("Efeito sonoro não pôde ser criado:",e);}
   }
   function noise(t,dur,vol,filterType="lowpass",freq=1800,dest=sfxBus){
@@ -496,19 +512,241 @@ const Sound=(()=>{
   function toggleMuted(){setMuted(!muted);return muted;}
   function setVolume(v){masterVolume=clamp(Number(v)||0,0,1);if(master&&ctx)master.gain.setTargetAtTime(muted?0:masterVolume,ctx.currentTime,.04);}
 
-  // Efeitos de combate e movimento
-  function shoot(){const t=now();osc(t,1250,210,.15,.13,"sawtooth");osc(t,2200,650,.09,.055,"square");noise(t,.075,.075,"highpass",5200);}
-  function hit(){const t=now();noise(t,.19,.16,"lowpass",1500);osc(t,145,48,.2,.2,"sine");osc(t+.025,760,260,.09,.055,"square");}
-  function damage(){const t=now();osc(t,210,52,.28,.22,"sawtooth");noise(t,.22,.13,"bandpass",900);osc(t+.02,105,42,.24,.18,"sine");}
-  function reload(){const t=now();[0,.14,.3].forEach((d,i)=>{noise(t+d,.055,.09,"bandpass",2600+i*350);osc(t+d,180+i*65,95,.07,.07,"square");});osc(t+.39,1050,1450,.13,.055,"triangle");}
-  function heatWarning(){const t=now();for(let i=0;i<3;i++)osc(t+i*.12,680,680,.065,.07,"square");}
-  function overheat(){const t=now();osc(t,390,72,.42,.16,"sawtooth");noise(t,.28,.09,"lowpass",700);}
-  function cooled(){const t=now();osc(t,320,880,.23,.1,"triangle");}
-  function jump(){const t=now();osc(t,180,680,.2,.09,"square");osc(t+.025,390,980,.16,.055,"triangle");}
-  function swing(){const t=now();noise(t,.2,.14,"bandpass",1900);osc(t,180,780,.17,.09,"sawtooth");}
-  function footstep(heavy=false){const t=now();osc(t,heavy?100:78,38,.16,heavy?.2:.12,"sine");noise(t,.09,heavy?.12:.07,"lowpass",heavy?650:420);}
-  function levelStart(){const t=now();[60,64,67,72,76].forEach((n,i)=>osc(t+i*.075,midi(n),midi(n),.13,.07,"triangle"));}
-  function levelComplete(){const t=now();[72,76,79,84,88].forEach((n,i)=>osc(t+i*.11,midi(n),midi(n),i===4?.38:.16,.075,"sine"));}
+  // Efeitos realistas: ruído filtrado com varredura + corpo grave + ressonância metálica.
+  const rnd=(a,b)=>a+Math.random()*(b-a);
+  function nz(t,dur,vol,type,f0,f1,Q=1,pan=0){
+    if(!ctx||ctx.state!=="running")return;
+    try{
+      if(!noiseBuffer){const n=Math.floor(ctx.sampleRate*1.5);noiseBuffer=ctx.createBuffer(1,n,ctx.sampleRate);const d=noiseBuffer.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1;}
+      const s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain();
+      s.buffer=noiseBuffer;f.type=type;f.Q.value=Q;
+      f.frequency.setValueAtTime(Math.max(40,f0),t);
+      if(f1!==f0)f.frequency.exponentialRampToValueAtTime(Math.max(40,f1),t+dur);
+      g.gain.setValueAtTime(.0001,t);
+      g.gain.exponentialRampToValueAtTime(Math.max(.0002,vol),t+.003);
+      g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+      let out=g;s.connect(f);f.connect(g);
+      if(pan&&ctx.createStereoPanner){const p=ctx.createStereoPanner();p.pan.value=pan;g.connect(p);out=p;}
+      out.connect(sfxBus);s.start(t,Math.random()*.9);s.stop(t+dur+.03);
+    }catch(e){console.warn("Ruído não pôde ser criado:",e);}
+  }
+  // "Toque" metálico: ruído curto numa banda muito estreita
+  const ring=(t,f,dur,vol,pan)=>nz(t,dur,vol,"bandpass",f,f*.97,28,pan||0);
+
+  let lastShotT=0,shotN=0;
+  function shootSynth(){
+    const t=now(),pt=performance.now(),rapid=(pt-lastShotT)<95;lastShotT=pt;
+    const v=(shotN++)%3,p=rnd(.94,1.07),pan=rnd(-.14,.14);
+    const crackF=[4800,4200,5400][v],bodyF=[1900,1600,2200][v]*p;
+    // 1) estalo inicial (transiente)
+    nz(t,.035,.3,"highpass",crackF,1900,.8,pan);
+    // 2) corpo do disparo
+    nz(t,.13,.23,"bandpass",bodyF,340,.9,pan);
+    nz(t,.07,.12,"bandpass",900*p,260,1.2,pan);
+    // 3) soco grave + sub
+    osc(t,200*p,46,.13,.36,"sine");
+    osc(t,76,36,.2,.18,"sine");
+    // 4) energia da arma (estalo elétrico + zumbido descendente)
+    osc(t,2300*p,250*p,.1,.055,"sawtooth",sfxBus,{lp:3600,pan});
+    osc(t,1500*p,380,.08,.03,"square",sfxBus,{lp:2800,det:18,pan});
+    // 5) mecanismo: clique do ferrolho
+    ring(t+.022,3400*p,.07,.06,pan);
+    nz(t+.02,.025,.08,"bandpass",2600,2600,7,pan);
+    // 6) projétil cortando o ar
+    nz(t+.015,.11,.04,"bandpass",3800*p,1200,3,-pan);
+    // 7) cauda e eco (somem em rajada para não embolar)
+    if(!rapid){
+      nz(t+.04,.6,.1,"lowpass",1100,150,.7);
+      nz(t+.12,.16,.055,"bandpass",1300,320,1,pan>0?-.5:.5);
+      osc(t+.1,95,42,.25,.06,"sine");
+    }else{
+      nz(t+.03,.18,.04,"lowpass",900,200,.7);
+    }
+  }
+  // Som de tiro real (mp3 enviado), decodificado uma vez
+  let laserBuf=null,laserLoading=false;
+  function loadLaser(){
+    if(laserBuf||laserLoading||!ctx)return;
+    laserLoading=true;
+    try{
+      const bin=atob(LASER_B64),u=new Uint8Array(bin.length);
+      for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+      ctx.decodeAudioData(u.buffer,b=>{laserBuf=b;},e=>{laserLoading=false;console.warn("Falha ao decodificar o som do tiro:",e);});
+    }catch(e){laserLoading=false;console.warn("Som do tiro indisponível:",e);}
+  }
+  function shoot(){
+    if(!laserBuf){loadLaser();shootSynth();return;}
+    const t=now(),pt=performance.now(),rapid=(pt-lastShotT)<110;lastShotT=pt;
+    try{
+      const src=ctx.createBufferSource(),g=ctx.createGain();
+      src.buffer=laserBuf;
+      src.playbackRate.value=rnd(.95,1.07);              // pequena variação a cada tiro
+      const vol=.95,dur=rapid?.32:laserBuf.duration;     // em rajada, corta a cauda
+      g.gain.setValueAtTime(vol,t);
+      g.gain.setValueAtTime(vol,t+dur-.08);
+      g.gain.linearRampToValueAtTime(.0001,t+dur);
+      let out=g;src.connect(g);
+      if(ctx.createStereoPanner){const p=ctx.createStereoPanner();p.pan.value=rnd(-.12,.12);g.connect(p);out=p;}
+      out.connect(sfxBus);src.start(t);src.stop(t+dur+.02);
+    }catch(e){console.warn("Tiro:",e);shootSynth();return;}
+    osc(t,190,48,.12,.2,"sine");                          // soco grave leve por baixo do sample
+  }
+  function hit(){
+    const t=now(),p=rnd(.9,1.1);
+    osc(t,150*p,34,.32,.36,"sine");                       // pancada
+    nz(t,.26,.24,"lowpass",2600,300,.8);                  // corpo
+    nz(t,.12,.14,"bandpass",1900*p,600,2);                // esmagamento
+    ring(t+.005,1450*p,.38,.1,rnd(-.2,.2));               // metal vibrando
+    ring(t+.005,2650*p,.22,.05);
+    nz(t+.05,.18,.05,"highpass",5000,2500,.7);            // estilhaços
+  }
+  function damage(){
+    const t=now();
+    osc(t,85,28,.5,.4,"sine");
+    nz(t,.4,.26,"lowpass",1900,160,.8);
+    nz(t,.15,.16,"bandpass",1500,500,2);
+    ring(t,780,.45,.1);ring(t+.02,1330,.3,.07);
+    osc(t,160,55,.4,.09,"sawtooth",sfxBus,{lp:700});      // grunhido da armadura
+  }
+  function reload(){
+    const t=now();
+    nz(t,.03,.14,"bandpass",2600,2600,6);ring(t,3300,.14,.07);osc(t,140,70,.06,.12,"sine");   // solta o pente
+    nz(t+.17,.09,.15,"bandpass",1600,700,1.5);osc(t+.17,110,60,.09,.18,"sine");               // desliza
+    ring(t+.2,2100,.18,.06);
+    nz(t+.34,.03,.16,"bandpass",2200,2200,6);osc(t+.34,130,65,.07,.14,"sine");                // encaixa
+    osc(t+.08,320,640,.25,.03,"sawtooth",sfxBus,{lp:900});                                    // servo
+    nz(t+.52,.04,.2,"highpass",3000,2000,.8);ring(t+.52,1700,.22,.08);osc(t+.52,180,70,.1,.2,"sine"); // ferrolho
+  }
+  function heatWarning(){
+    const t=now();
+    for(let i=0;i<3;i++){osc(t+i*.14,1000,1000,.08,.06,"sine");osc(t+i*.14,2000,2000,.06,.015,"sine");}
+  }
+  function overheat(){
+    const t=now();
+    nz(t,.9,.15,"highpass",5200,2400,.7);                 // vapor
+    nz(t,.55,.12,"bandpass",2100,700,1);
+    osc(t,68,26,.55,.3,"sine");                           // estouro grave
+    ring(t,1100,.4,.07);
+    osc(t,420,70,.4,.07,"sawtooth",sfxBus,{lp:900});
+  }
+  function cooled(){
+    const t=now();
+    nz(t,.4,.05,"highpass",4200,7500,.8);
+    osc(t+.05,880,880,.3,.035,"sine");osc(t+.05,1320,1320,.25,.015,"sine");
+  }
+  function jump(){
+    const t=now();
+    osc(t,105,44,.16,.26,"sine");                         // empurrão no chão
+    nz(t,.14,.17,"lowpass",1400,300,.8);
+    nz(t+.02,.22,.1,"bandpass",500,1700,1.2);             // ar/servo subindo
+    osc(t,240,520,.2,.025,"sawtooth",sfxBus,{lp:800});
+  }
+  function swing(){
+    const t=now(),p=rnd(.92,1.08);
+    nz(t,.13,.17,"bandpass",600*p,2800*p,1.2);            // whoosh sobe
+    nz(t+.09,.16,.13,"bandpass",2800*p,650*p,1.2);        // e cai
+    osc(t+.04,150,60,.18,.12,"sine");
+    nz(t+.06,.2,.04,"highpass",5000,3000,.7);
+  }
+  function footstep(heavy=false){
+    const t=now(),p=rnd(.88,1.14);
+    osc(t,(heavy?92:72)*p,32,heavy?.22:.14,heavy?.38:.2,"sine");
+    nz(t,heavy?.14:.09,heavy?.2:.11,"lowpass",(heavy?950:600)*p,200,.8);
+    nz(t+.005,.05,heavy?.07:.04,"highpass",3200,2000,.7);                // brita
+    if(heavy)ring(t+.01,rnd(650,900),.24,.06);                           // clangor da armadura
+  }
+
+  // VOO natural: vento que cresce com a velocidade + sopro suave dos propulsores (sem tons eletrônicos)
+  function startFlightSound(){
+    if(!ctx||ctx.state!=="running"||flightNodes)return;
+    try{
+      const t=ctx.currentTime,srcs=[];
+      if(!noiseBuffer){const n=Math.floor(ctx.sampleRate*1.5);noiseBuffer=ctx.createBuffer(1,n,ctx.sampleRate);const d=noiseBuffer.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1;}
+      const mg=ctx.createGain();mg.gain.setValueAtTime(.0001,t);mg.gain.linearRampToValueAtTime(.3,t+.35);mg.connect(sfxBus);
+      const mkLfo=(rate,amt,target)=>{const o=ctx.createOscillator(),a=ctx.createGain();o.frequency.value=rate;a.gain.value=amt;o.connect(a);a.connect(target);o.start(t);srcs.push(o);return o;};
+      const src=(off)=>{const s=ctx.createBufferSource();s.buffer=noiseBuffer;s.loop=true;s.loopStart=off;s.start(t);srcs.push(s);return s;};
+      // Vento: dois canais com rajadas lentas em ritmos diferentes (soa vivo, não repetitivo)
+      const mkWind=(pan,off,rate)=>{
+        const s=src(off),fl=ctx.createBiquadFilter(),g=ctx.createGain(),gust=ctx.createGain(),p=ctx.createStereoPanner?ctx.createStereoPanner():null;
+        fl.type="bandpass";fl.frequency.value=450;fl.Q.value=.5;g.gain.value=.0001;gust.gain.value=1;
+        s.connect(fl);fl.connect(g);g.connect(gust);
+        if(p){p.pan.value=pan;gust.connect(p);p.connect(mg);}else gust.connect(mg);
+        mkLfo(rate,.3,gust.gain);mkLfo(rate*2.7,.12,fl.frequency);
+        return{fl,g};
+      };
+      const wL=mkWind(-.45,.15,.19),wR=mkWind(.45,.85,.26);
+      // Chiado do ar em alta velocidade
+      const hs=src(.4),hf=ctx.createBiquadFilter(),hg=ctx.createGain();hf.type="highpass";hf.frequency.value=3200;hf.Q.value=.5;hg.gain.value=.0001;hs.connect(hf);hf.connect(hg);hg.connect(mg);
+      // Propulsores: ronco grave + sopro de chama com leve tremulação
+      const rs=src(.6),rf=ctx.createBiquadFilter(),rg=ctx.createGain();rf.type="lowpass";rf.frequency.value=200;rf.Q.value=.8;rg.gain.value=.0001;rs.connect(rf);rf.connect(rg);rg.connect(mg);
+      const fs=src(.3),ff=ctx.createBiquadFilter(),fl2=ctx.createBiquadFilter(),fg=ctx.createGain(),fgust=ctx.createGain();
+      ff.type="bandpass";ff.frequency.value=700;ff.Q.value=.7;fl2.type="lowpass";fl2.frequency.value=1900;fg.gain.value=.0001;fgust.gain.value=1;
+      fs.connect(ff);ff.connect(fl2);fl2.connect(fg);fg.connect(fgust);fgust.connect(mg);mkLfo(3.1,.16,fgust.gain);
+      // Corpo grave discreto
+      const h1=ctx.createOscillator(),h2=ctx.createOscillator(),hl=ctx.createBiquadFilter(),hm=ctx.createGain();
+      h1.type=h2.type="triangle";h1.frequency.value=92;h2.frequency.value=93.6;hl.type="lowpass";hl.frequency.value=380;hm.gain.value=.0001;
+      h1.connect(hl);h2.connect(hl);hl.connect(hm);hm.connect(mg);h1.start(t);h2.start(t);srcs.push(h1,h2);
+      // Ignição suave: sopro de ar, sem estrondo
+      nz(t,.5,.045,"bandpass",300,2200,.8);osc(t,72,42,.3,.05,"sine");
+      flightNodes={mg,srcs,t0:t,boost:false,wL,wR,hf,hg,rf,rg,ff,fg,h1,h2,hm};
+    }catch(e){console.warn("Som de voo não pôde ser iniciado:",e);}
+  }
+  function flightSound(active,intensity=0,boost=false){
+    if(!active){stopFlightSound();return;}
+    if(!ctx||ctx.state!=="running")return;
+    if(!flightNodes)startFlightSound();
+    const F=flightNodes;if(!F)return;
+    const n=clamp(intensity,0,1.5),t=ctx.currentTime,bo=boost?1:0,tc=.18;
+    const x=clamp((t-F.t0)/1.3,0,1),spool=x*x*(3-2*x),k=.35+.65*spool;
+    // Vento acompanha a velocidade: quase nada parado no ar, forte em disparada
+    const wf=380+n*900+bo*500,wg=(.012+.06*n+.03*bo)*(.6+.4*spool);
+    [F.wL,F.wR].forEach(w=>{w.fl.frequency.setTargetAtTime(wf,t,tc);w.g.gain.setTargetAtTime(wg,t,tc);});
+    F.hg.gain.setTargetAtTime(.002+.014*n*n+.008*bo,t,tc);
+    F.rf.frequency.setTargetAtTime(190+n*90+bo*70,t,tc);
+    F.rg.gain.setTargetAtTime((.05+.04*n+.03*bo)*k,t,tc);
+    F.ff.frequency.setTargetAtTime(620+n*350+bo*250,t,tc);
+    F.fg.gain.setTargetAtTime((.02+.035*n+.03*bo)*k,t,tc);
+    F.h1.frequency.setTargetAtTime(92+n*14,t,.3);F.h2.frequency.setTargetAtTime(93.6+n*14,t,.3);
+    F.hm.gain.setTargetAtTime((.006+.004*n)*k,t,tc);
+    if(boost&&!F.boost){nz(now(),.45,.05,"bandpass",400,2600,.8);}   // sopro ao acelerar
+    F.boost=boost;
+  }
+  function stopFlightSound(){
+    if(!flightNodes||!ctx)return;
+    const F=flightNodes;flightNodes=null;const t=ctx.currentTime;
+    try{
+      F.wL.fl.frequency.setTargetAtTime(250,t,.25);F.wR.fl.frequency.setTargetAtTime(250,t,.25);
+      F.rf.frequency.setTargetAtTime(110,t,.25);F.ff.frequency.setTargetAtTime(350,t,.25);
+      F.mg.gain.cancelScheduledValues(t);F.mg.gain.setTargetAtTime(.0001,t,.2);
+    }catch(e){}
+    setTimeout(()=>{try{F.srcs.forEach(x=>x.stop());}catch(e){}},1200);
+  }
+
+  function news(){
+    const t=now();
+    nz(t,.55,.14,"bandpass",250,4200,.8);                 // papel girando
+    nz(t+.5,.5,.1,"highpass",3000,1500,.7);               // papel amassando
+    osc(t+.55,64,30,.9,.34,"sine");                       // pancada dramática
+    [50,56,62].forEach(n=>osc(t+.55,midi(n),midi(n)*.99,.9,.045,"sawtooth",sfxBus,{lp:900}));
+    ring(t+.55,900,.5,.07);
+  }
+  function levelStart(){
+    const t=now();
+    osc(t,midi(36),midi(36),.5,.16,"sine");
+    [60,64,67,72,76].forEach((n,i)=>{
+      osc(t+i*.075,midi(n),midi(n),.2,.06,"triangle");
+      osc(t+i*.075,midi(n),midi(n),.16,.035,"sawtooth",sfxBus,{lp:2200,det:8});
+    });
+  }
+  function levelComplete(){
+    const t=now();
+    [72,76,79,84].forEach((n,i)=>{
+      osc(t+i*.11,midi(n),midi(n),.2,.07,"sine");
+      osc(t+i*.11,midi(n),midi(n),.18,.035,"sawtooth",sfxBus,{lp:2600,det:-8});
+    });
+    [72,76,79,84,88].forEach(n=>osc(t+.5,midi(n),midi(n),.9,.045,"triangle"));
+    osc(t+.5,midi(48),midi(48),1,.12,"sine");
+  }
 
   // Quatro temas originais: menu, mundo aberto, missão e chefe.
   const THEMES={
@@ -550,7 +788,7 @@ const Sound=(()=>{
   async function ensureMusic(){if(!(await resume()))return;if(!musicStarted)await startMusic();else{if(!musicTimer)musicTimer=setInterval(schedule,35);schedule();}}
   function setTheme(name){if(!THEMES[name])return;if(menuMode&&name!=="menu")return;if(theme===name)return;theme=name;step=0;if(ctx&&musicStarted){const t=ctx.currentTime;musicBus.gain.cancelScheduledValues(t);musicBus.gain.setValueAtTime(.001,t);musicBus.gain.linearRampToValueAtTime(.62,t+.65);nextNote=t+.08;}}
   function leaveMenu(){menuMode=false;setTheme("normal");}
-  return{resume,activate,swing,toggleMuted,setMuted,setVolume,shoot,hit,damage,reload,heatWarning,overheat,cooled,jump,footstep,levelComplete,levelStart,startMusic,stopMusic,setTheme,leaveMenu,ensureMusic,get started(){return musicStarted;},get muted(){return muted;}};
+  return{resume,activate,news,swing,toggleMuted,setMuted,setVolume,shoot,hit,damage,reload,heatWarning,overheat,cooled,jump,footstep,flightSound,levelComplete,levelStart,startMusic,stopMusic,setTheme,leaveMenu,ensureMusic,get started(){return musicStarted;},get muted(){return muted;}};
 })();
 const audioUnlockBtn=document.getElementById("audioUnlock");
 
@@ -2144,6 +2382,10 @@ function updateProjectiles(dt){
         hitNPC=npc;
       }
     }
+    if(!hitNPC){
+      const hc=civilianAlong(p.mesh.position,p.dir,impactDistance);
+      if(hc){p.mesh.position.addScaledVector(p.dir,hc.along);spawnHitFx(p.mesh.position,0xffffff);scene.remove(p.mesh);projectiles.splice(i,1);hurtCivilian(hc.c);continue;}
+    }
     if(hitNPC){
       p.hit.add(hitNPC);
       damageNPC(hitNPC,p.damage);
@@ -3670,6 +3912,7 @@ function spawnWave(wave){
 function startMission(index){
   if(missionActive||Cine.active||index<0||index>unlockedMission)return;
   missionActive=true;
+  setWorldCharacterActorsVisible(false);
   if(mode===MODE.HUMAN){mode=MODE.ROBOT;human.visible=false;robot.visible=true;resetRobotTransformPose();}
   armorHintEl.classList.remove("visible");
   activeMissionIndex=index;
@@ -3708,6 +3951,7 @@ function completeMission(){
   if(!missionActive||missionComplete)return;
   missionComplete=true;
   missionActive=false;
+  setWorldCharacterActorsVisible(true);
   cityPanic=false;
   if(podeSairDaArmadura())armorHintEl.classList.add("visible");
   missionStage="exploration";
@@ -4844,6 +5088,7 @@ function swordHit(){
     if(d>1.5&&(dx*fx+dz*fz)/d<arc)continue;
     if(d<bestD){best=n;bestD=d;bestDx=dx;bestDz=dz;}
   }
+  {const cv=civilianInReach(reach,arc,fx,fz);if(cv)hurtCivilian(cv);}
   if(best){
     const n=best,dx=bestDx,dz=bestDz;hits=1;
     if(!n.def.boss&&(n.charge>0||n.burstLeft>0||n.windup>0||n.rush>0))interrupted=true;
@@ -5066,6 +5311,7 @@ function fireLasers(){
     if(target){targetDamage=points.reduce((sum,p)=>sum+p.dmg,0);targetBig=targetDamage>=3;}
   }
   if(target)damageNPC(target,targetDamage,{big:targetBig});
+  if(points.length){const hc=civilianAlong(_lo,_ld,Math.min(LASER_RANGE,targetDistance));if(hc)hurtCivilian(hc.c);}
   points.forEach((pt,i)=>{
     pt.o.getWorldPosition(_lo);_ld.copy(aimDirFrom(_lo));
     if(i>0)_ld.applyAxisAngle(UP_AXIS,(i%2?1:-1)*.01*i).normalize();
@@ -5131,10 +5377,10 @@ function toggleFlight(){
   if(!flying){
     if(flyLock||flyEnergy<1){flyMsg("SEM ENERGIA — RECARREGANDO","#ff6a4a",24);return;}
     flying=true;flyWarned=false;robotJumping=false;robotVerticalVelocity=0;fallDrift.set(0,0,0);flySputter=0;flyFallFrom=0;
-    flyVel.set(0,7,0);robot.position.y+=.3;
+    flyVel.set(0,7,0);robot.position.y+=.3;Sound.flightSound(true,0,false);
     spawnDmgText(P,"VOO ATIVADO","#ffd21c",28);Sound.jump();
   }else{
-    flying=false;
+    flying=false;Sound.flightSound(false);
     if(robot.position.y>ROBOT_GROUND_Y+.05){robotJumping=true;robotVerticalVelocity=Math.min(0,flyVel.y*.4);fallDrift.set(flyVel.x*.8,0,flyVel.z*.8);flyFallFrom=robot.position.y;}
     spawnDmgText(P,"VOO DESLIGADO","#7ff4ff",24);
   }
@@ -5143,7 +5389,7 @@ function updateFlight(dt){
   flyEnergy=Math.max(0,flyEnergy-dt);
   if(flyEnergy<=3&&!flyWarned){flyWarned=true;Sound.heatWarning();flyMsg("ENERGIA DE VOO ACABANDO!","#ffb347",24);}
   if(flyEnergy<=0){                                  // acabou a energia: o Gladiador cai
-    flying=false;flyLock=true;flySputter=1.1;
+    flying=false;Sound.flightSound(false);flyLock=true;flySputter=1.1;
     robotJumping=true;robotVerticalVelocity=Math.min(0,flyVel.y*.4);
     fallDrift.set(flyVel.x*.8,0,flyVel.z*.8);flyFallFrom=robot.position.y;
     flyMsg("ENERGIA DE VOO ESGOTADA","#ff6a4a",28);Sound.overheat();
@@ -5172,9 +5418,10 @@ function updateFlight(dt){
   if(robot.position.y<=surfaceY){                   // tocou o chão, telhado ou móvel: pousa em cima
     robot.position.y=surfaceY;
     if(keys[" "])flyVel.y=Math.max(0,flyVel.y);     // segurando ESPAÇO continua subindo
-    else{flying=false;robotJumping=false;fallDrift.set(flyVel.x*.5,0,flyVel.z*.5);if(flyVel.y<-4)landingFx(Math.min(1,Math.abs(flyVel.y)/30));flyVel.set(0,0,0);}
+    else{flying=false;Sound.flightSound(false);robotJumping=false;fallDrift.set(flyVel.x*.5,0,flyVel.z*.5);if(flyVel.y<-4)landingFx(Math.min(1,Math.abs(flyVel.y)/30));flyVel.set(0,0,0);}
   }
   const hs=Math.hypot(flyVel.x,flyVel.z);
+  Sound.flightSound(true,THREE.MathUtils.clamp(hs/FLY_SPEED,0,1.5),!!keys.shift);
   if(aimTimer>0)aimTimer-=dt;
   const aiming=aimTimer>0||aimHeld;
   if(aiming)player.rotation.y+=wrapAngle(cameraAngle-player.rotation.y)*(1-Math.exp(-25*dt));
@@ -5316,6 +5563,7 @@ function fireShoulder(){
 }
 function explodeShell(pos){
   const R=6.5;
+  civilianBlast(pos,4.5);
   let target=null,targetDistance=Infinity;
   for(const n of npcs){
     _sp.set(n.group.position.x,n.group.position.y+n.center,n.group.position.z);
@@ -5785,7 +6033,7 @@ function wrapAngle(a){return Math.atan2(Math.sin(a),Math.cos(a));}
 
 function updateRobot(dt){
   const humanMode=mode===MODE.HUMAN;
-  if(mode!==MODE.ROBOT&&!humanMode){flying=false;return;}
+  if(mode!==MODE.ROBOT&&!humanMode){if(flying)Sound.flightSound(false);flying=false;return;}
   if(!humanMode)updateFlyEnergy(dt);
   if(flying&&!humanMode){updateFlight(dt);return;}
 
@@ -6207,18 +6455,432 @@ function hud(){
   extrasHud();
 }
 
+/* =========================================================
+   ATACAR CIVIS: cutscene de jornal + aviso
+   ========================================================= */
+let newsOn=false,newsT=0,newsAuto=null,civHits=0,civPunchesSinceNotice=0;
+const _cvA=new THREE.Vector3(),_cvB=new THREE.Vector3();
+const _civList=[];
+function activeCivilians(){   // civis do resgate + pedestres que andam pela cidade
+  _civList.length=0;
+  for(const c of rescueCivilians)if(!c.rescued&&c.group.visible&&rescueMission.carried!==c)_civList.push(c);
+  for(const p of cityPedestrians){if(!p.group)p.group=p.g;if(!p.hidden&&p.g.visible)_civList.push(p);}
+  return _civList;
+}
+function civilianAlong(pos,dir,maxD){
+  let best=null;
+  for(const c of activeCivilians()){
+    _cvA.set(c.group.position.x,c.group.position.y+1.05,c.group.position.z).sub(pos);
+    const along=THREE.MathUtils.clamp(_cvA.dot(dir),0,maxD);
+    _cvB.copy(pos).addScaledVector(dir,along);
+    const dx=_cvB.x-c.group.position.x,dy=_cvB.y-(c.group.position.y+1.05),dz=_cvB.z-c.group.position.z;
+    if(dx*dx+dz*dz<.7*.7&&Math.abs(dy)<1.25&&(!best||along<best.along))best={c,along};
+  }
+  return best;
+}
+function civilianInReach(reach,arc,fx,fz){
+  let best=null,bd=Infinity;
+  for(const c of activeCivilians()){
+    const dx=c.group.position.x-player.position.x,dz=c.group.position.z-player.position.z,d=Math.hypot(dx,dz);
+    if(Math.abs(c.group.position.y-playerAlt())>5)continue;
+    if(d>reach+.6)continue;
+    if(d>1.5&&(dx*fx+dz*fz)/d<arc)continue;
+    if(d<bd){best=c;bd=d;}
+  }
+  return best;
+}
+function civilianBlast(pos,R){
+  for(const c of activeCivilians()){
+    if(Math.hypot(c.group.position.x-pos.x,c.group.position.z-pos.z)<R&&Math.abs(c.group.position.y+1-pos.y)<4){hurtCivilian(c);return;}
+  }
+}
+const NEWS_CHARACTER_NAMES={celeste:"THOUR (GLADIADOR)",martelo:"PAULIE (HAMMER STRIKE)",gryder:"GRYDER"};
+const NEWS_TEXT=[
+  {h:"HERÓI OU VILÃO?",s:"PERSONAGEM ataca civil indefeso durante operação de resgate"},
+  {h:"DE NOVO?!",s:"PERSONAGEM reincidente volta a agredir cidadão que pedia ajuda"},
+  {h:"A CIDADE PERDEU A CONFIANÇA",s:"Moradores exigem o afastamento imediato de PERSONAGEM"}
+];
+(function buildNews(){
+  const st=document.createElement("style");
+  st.textContent=`
+#newsOv{position:fixed;inset:0;z-index:75;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.8);perspective:1200px;cursor:default}
+#newsOv.on{display:flex}
+#newsPaper{position:relative;width:min(700px,92vw);max-height:92vh;overflow:hidden;padding:16px 26px 20px;color:#1c170d;font-family:Georgia,"Times New Roman",serif;
+ background:repeating-linear-gradient(0deg,rgba(120,95,50,.05) 0 2px,transparent 2px 4px),linear-gradient(135deg,#f3e9cf,#e6d8b5);box-shadow:0 20px 60px #000,inset 0 0 70px rgba(110,80,30,.35);
+ transform:scale(.02) rotate(1080deg);opacity:0}
+#newsOv.on #newsPaper{animation:newsSpin .95s cubic-bezier(.2,.8,.25,1) forwards}
+@keyframes newsSpin{0%{transform:scale(.02) rotate(1080deg);opacity:0}60%{opacity:1}100%{transform:scale(1) rotate(-2.5deg);opacity:1}}
+#newsPaper .nMast{text-align:center;font-size:clamp(20px,4vw,32px);font-weight:900;letter-spacing:3px;font-style:italic;border-bottom:3px double #1c170d;padding-bottom:6px}
+#newsPaper .nBar{display:flex;justify-content:space-between;font-size:10px;letter-spacing:2px;border-bottom:1px solid #1c170d;padding:3px 0;margin-bottom:8px;font-family:Arial,sans-serif;font-weight:700}
+#newsPaper h1{margin:6px 0 4px;text-align:center;font-size:clamp(30px,7vw,60px);line-height:.95;font-weight:900;letter-spacing:-1px;text-transform:uppercase}
+#newsPaper h2{margin:0 0 10px;text-align:center;font-size:clamp(13px,2.2vw,19px);font-style:italic;font-weight:700;border-top:1px solid #1c170d;border-bottom:1px solid #1c170d;padding:5px 0}
+#newsPaper .nGrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+#newsPaper .nPhoto{position:relative;min-height:150px;background:radial-gradient(circle,#2a2a2a 1.2px,transparent 1.6px) 0 0/5px 5px,linear-gradient(160deg,#9b9588,#5d584e);border:2px solid #1c170d;filter:grayscale(1)}
+#newsPaper .nPhoto:after{content:"";position:absolute;left:18%;bottom:0;width:30%;height:75%;background:#161411;border-radius:40% 40% 0 0}
+#newsPaper .nPhoto:before{content:"";position:absolute;right:16%;bottom:0;width:20%;height:52%;background:#26231f;border-radius:45% 45% 0 0}
+#newsPaper .nCap{font-size:10px;font-style:italic;margin-top:3px;font-family:Arial,sans-serif}
+#newsPaper .nTxt{font-size:12px;line-height:1.35;text-align:justify;hyphens:auto}
+#newsPaper .nTxt p{margin:0 0 7px}
+#newsPaper .nStamp{position:absolute;right:26px;top:46%;padding:3px 14px;border:5px solid #b3121b;color:#b3121b;font:900 clamp(24px,5vw,44px) Arial,sans-serif;letter-spacing:3px;transform:rotate(-14deg) scale(4);opacity:0;background:rgba(243,233,207,.35)}
+#newsOv.on .nStamp{animation:newsStamp .35s 1.15s cubic-bezier(.2,.9,.3,1.2) forwards}
+@keyframes newsStamp{0%{transform:rotate(-14deg) scale(4);opacity:0}100%{transform:rotate(-14deg) scale(1);opacity:.92}}
+#newsPaper .nGo{margin-top:10px;text-align:center;font:700 11px Arial,sans-serif;letter-spacing:3px;opacity:0}
+#newsOv.on .nGo{animation:newsGo 1s 1.9s infinite alternate}
+@keyframes newsGo{0%{opacity:.25}100%{opacity:.9}}
+@media(max-width:560px){#newsPaper .nGrid{grid-template-columns:1fr}#newsPaper .nPhoto{min-height:90px}}`;
+  document.head.appendChild(st);
+  const ov=document.createElement("div");ov.id="newsOv";
+  ov.innerHTML=`<div id="newsPaper">
+    <div class="nMast">O DIÁRIO DA CIDADE</div>
+    <div class="nBar"><span>EDIÇÃO EXTRA</span><span>CIDADE DOS GLADIADORES</span><span>R$ 2,00</span></div>
+    <h1 id="newsHead"></h1><h2 id="newsSub"></h2>
+    <div class="nGrid">
+      <div><div class="nPhoto"></div><div class="nCap">FOTO: o Gladiador avança sobre um morador que aguardava socorro.</div></div>
+      <div class="nTxt">
+        <p>Testemunhas relatam cenas de pânico no local do resgate. "Ele deveria nos proteger, não atacar", disse um morador.</p>
+        <p>A prefeitura exige explicações do herói da cidade e promete investigar o caso.</p>
+        <p>Especialistas lembram: poder sem responsabilidade é só perigo.</p>
+      </div>
+    </div>
+    <div class="nStamp">VERGONHA!</div>
+    <div class="nGo">ENTER · CONTINUAR</div>
+  </div>`;
+  document.body.appendChild(ov);
+  const block=e=>{if(!newsOn)return;e.stopImmediatePropagation();e.preventDefault();};
+  window.addEventListener("keydown",e=>{
+    if(!newsOn)return;block(e);
+    if(performance.now()-newsT>1800&&["Enter"," ","Escape","e","E"].includes(e.key))closeNews();
+  },true);
+  window.addEventListener("keyup",block,true);
+  ["mouseup","pointerdown","pointerup","wheel","contextmenu"].forEach(n=>window.addEventListener(n,block,true));
+  window.addEventListener("mousedown",e=>{if(!newsOn)return;block(e);if(performance.now()-newsT>1800)closeNews();},true);
+})();
+function openNews(){
+  if(newsOn)return;
+  const tx=NEWS_TEXT[Math.min(civHits-1,NEWS_TEXT.length-1)];
+  const personagem=NEWS_CHARACTER_NAMES[selectedChar]||"GLADIADOR";
+  document.getElementById("newsHead").textContent=tx.h;
+  document.getElementById("newsSub").textContent=tx.s.replaceAll("PERSONAGEM",personagem);
+  const newsCaption=document.querySelector("#newsPaper .nCap");
+  if(newsCaption)newsCaption.textContent=`FOTO: ${personagem} aparece no local do incidente com um morador.`;
+  clearKeys();fireHeld=false;aimHeld=false;
+  newsOn=true;newsT=performance.now();
+  const ov=document.getElementById("newsOv");ov.classList.remove("on");void ov.offsetWidth;ov.classList.add("on");
+  Sound.news();
+  clearTimeout(newsAuto);newsAuto=setTimeout(closeNews,9000);
+}
+let armyScene=false,armySceneT=0,armySoldiers=[],armyTanks=[],armyCuffs=null,armyCameraStart=null;
+let armyH=3.4,armyOverlay=null,armyPhase=-1,tvOn=false,tvTimers=[];
+function buildArmyOverlay(){
+  if(armyOverlay)return armyOverlay;
+  const st=document.createElement("style");
+  st.textContent=`body.army-cutscene #hud{opacity:0!important;transition:opacity .35s}body.army-cutscene #crosshair,body.army-cutscene #damageLayer,body.army-cutscene #missionPrompt,body.army-cutscene #missionDirection{display:none!important}#armyArrival{position:fixed;inset:0;z-index:78;display:flex;align-items:flex-start;justify-content:center;padding:8vh 18px 0;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.72),transparent 62%);opacity:0;transition:opacity .5s}#armyArrival.on{opacity:1}#armyArrival .armyTitle{font:900 clamp(25px,5vw,54px) Arial,sans-serif;letter-spacing:3px;text-align:center;color:#fff;text-shadow:0 4px 2px #000,0 0 22px #d22;animation:armyPulse .8s infinite alternate}#armyArrival .armySub{font:700 13px Arial,sans-serif;letter-spacing:2px;text-align:center;color:#fff;text-shadow:0 2px 4px #000;margin-top:10px}@keyframes armyPulse{to{transform:scale(1.035);text-shadow:0 4px 2px #000,0 0 32px #f22}}#armyArrival{align-items:flex-end;padding:0 18px 15vh;background:none}#armyArrival .armyBox{position:relative;z-index:3}#armyArrival .bar{position:absolute;left:0;right:0;height:11vh;background:#000;z-index:2;transition:transform 1.1s cubic-bezier(.2,.8,.2,1)}#armyArrival .bar.t{top:0;transform:translateY(-100%)}#armyArrival .bar.b{bottom:0;transform:translateY(100%)}#armyArrival.on .bar{transform:none}#armySiren{position:absolute;inset:0;mix-blend-mode:screen;box-shadow:inset 0 0 18vmax rgba(0,0,0,.7);animation:armySiren .8s steps(1) infinite}@keyframes armySiren{0%{background:radial-gradient(ellipse at 0 45%,rgba(255,30,30,.42),transparent 62%)}50%{background:radial-gradient(ellipse at 100% 45%,rgba(40,90,255,.42),transparent 62%)}}#armyFlash,#armyFade{position:absolute;inset:0;opacity:0;z-index:4}#armyFlash{background:#fff}#armyFade{background:#000}#armyArrival .armyTitle{transition:opacity .25s}`;
+  document.head.appendChild(st);
+  armyOverlay=document.createElement("div");armyOverlay.id="armyArrival";
+  armyOverlay.innerHTML='<div class="bar t"></div><div class="bar b"></div><div id="armySiren"></div><div id="armyFlash"></div><div class="armyBox"><div class="armyTitle"></div><div class="armySub"></div></div><div id="armyFade"></div>';
+  document.body.appendChild(armyOverlay);return armyOverlay;
+}
+function makeArmyHuman(index){
+  const g=new THREE.Group();
+  const skin=civCor([0xc58a62,0xf0c8a0,0x8d5a3c,0xd9a37c][index%4]);
+  const uniform=civCor(index%2?0x34452d:0x46553a),pants=civCor(0x303b2b),helmet=civCor(0x283a27),vest=civCor(0x252f24),boot=civCor(0x171b16);
+  const rig=civHumano(g,{pele:skin,camisa:uniform,calca:pants,cabelo:civCor(0x211e19),colete:vest,capacete:helmet});
+  // distintivo claro no peito e cinturão: silhueta humana de tropa, não robô.
+  const badge=new THREE.Mesh(new THREE.BoxGeometry(.11,.13,.025),civCor(0xd5c8a0));badge.position.set(0,1.48,.17);g.add(badge);
+  const belt=new THREE.Mesh(new THREE.BoxGeometry(.43,.07,.22),boot);belt.position.set(0,1.18,0);g.add(belt);
+  // Fuzil preso ao braço direito (acompanha a mão): o cano segue o eixo do braço (-y local).
+  const weapon=new THREE.Group();
+  const rb=(w,h,d,x,y,z,m)=>{const q=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m||boot);q.position.set(x,y,z);weapon.add(q);};
+  rb(.075,.6,.085,0,-.74,.01);            // corpo
+  rb(.065,.26,.11,0,-.42,0);              // coronha (em direção ao ombro)
+  rb(.034,.38,.034,0,-1.2,.015);          // cano
+  rb(.06,.15,.06,0,-.8,-.1);              // carregador
+  rb(.04,.08,.04,0,-.62,.07);             // mira
+  weapon.position.x=-.2;                  // fica à frente do peito, entre as duas mãos
+  rig.arms[1].add(weapon);
+  // Tropas humanas com escala ligeiramente maior para ficarem claramente visíveis na câmera.
+  g.scale.setScalar(1.18);
+  g.visible=true;
+  g.position.set(0,0,0);scene.add(g);
+  return {group:g,legs:rig.legs,arms:rig.arms,weapon,phase:index*.7};
+}
+function makeArmyTank(index){
+  const g=new THREE.Group();
+  const olive=new THREE.MeshStandardMaterial({color:0x596344,roughness:.86}),dark=new THREE.MeshStandardMaterial({color:0x242923,roughness:.95}),glass=new THREE.MeshStandardMaterial({color:0x202d31,metalness:.25,roughness:.35});
+  const addBox=(w,h,d,mat,x,y,z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);g.add(m);return m;};
+  // Esteiras laterais e rodas claramente visíveis.
+  for(const side of [-1,1]){
+    addBox(.42,.72,2.65,dark,side*.88,.48,0);
+    for(let j=0;j<5;j++){const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.19,.19,.12,12),glass);wheel.rotation.z=Math.PI/2;wheel.position.set(side*1.11,.42,-1.02+j*.5);g.add(wheel);}
+  }
+  addBox(1.55,.48,2.65,olive,0,.82,0);
+  const front=addBox(1.48,.22,.62,olive,0,1.12,-1.08);front.rotation.x=-.08;
+  const turret= new THREE.Group();turret.position.set(0,1.28,.12);g.add(turret);
+  const body=new THREE.Mesh(new THREE.BoxGeometry(1.28,.48,1.28),olive);body.position.y=.12;turret.add(body);
+  const hatch=new THREE.Mesh(new THREE.CylinderGeometry(.24,.27,.16,12),glass);hatch.position.set(0,.42,.12);turret.add(hatch);
+  const barrel=new THREE.Mesh(new THREE.CylinderGeometry(.085,.12,1.75,12),dark);barrel.rotation.x=Math.PI/2;barrel.position.set(0,.16,-1.25);turret.add(barrel);
+  const muzzle=new THREE.Mesh(new THREE.CylinderGeometry(.13,.13,.16,12),glass);muzzle.rotation.x=Math.PI/2;muzzle.position.set(0,.16,-2.1);turret.add(muzzle);
+  // Pequenos faróis frontais.
+  for(const x of [-.48,.48]){const lamp=new THREE.Mesh(new THREE.BoxGeometry(.18,.12,.06),glass);lamp.position.set(x,.93,-1.36);g.add(lamp);}
+  g.scale.setScalar(1.25);scene.add(g);
+  return {group:g,turret,index};
+}
+function makeArmyCuffs(){
+  if(armyCuffs){scene.remove(armyCuffs);armyCuffs=null;}
+  const g=new THREE.Group();
+  const metal=new THREE.MeshStandardMaterial({color:0x9da5ad,metalness:.85,roughness:.25});
+  for(const x of [-.34,.34]){const ring=new THREE.Mesh(new THREE.TorusGeometry(.105,.027,8,18),metal);ring.position.set(x,1.48,-.42);ring.rotation.x=Math.PI/2;g.add(ring);}
+  const chain=new THREE.Mesh(new THREE.CylinderGeometry(.018,.018,.7,8),metal);chain.rotation.z=Math.PI/2;chain.position.set(0,1.48,-.42);g.add(chain);
+  scene.add(g);armyCuffs=g;return g;
+}
+function beginArmySurround(){
+  if(armyScene||gameOverShown)return;
+  armyScene=true;armySceneT=0;clearKeys();fireHeld=false;aimHeld=false;flying=false;
+  if(document.pointerLockElement)document.exitPointerLock();
+  player.visible=true;
+  // Remove qualquer tropa residual de uma tentativa anterior.
+  for(const item of armySoldiers){if(item.unit&&item.unit.group&&item.unit.group.parent)item.unit.group.parent.remove(item.unit.group);}
+  armySoldiers.length=0;
+  for(const tank of armyTanks){if(tank.group&&tank.group.parent)tank.group.parent.remove(tank.group);}
+  armyTanks.length=0;
+  if(armyCuffs&&armyCuffs.parent)armyCuffs.parent.remove(armyCuffs);armyCuffs=null;
+  const count=14,baseX=player.position.x,baseZ=player.position.z;
+  for(let i=0;i<count;i++){
+    const a=i/count*Math.PI*2;
+    // Começam perto o bastante para aparecerem imediatamente no enquadramento.
+    const radius=14+(i%3)*1.8;
+    const unit=makeArmyHuman(i);
+    unit.group.position.set(baseX+Math.sin(a)*radius,0,baseZ+Math.cos(a)*radius);
+    unit.group.rotation.y=Math.atan2(baseX-unit.group.position.x,baseZ-unit.group.position.z);
+    armySoldiers.push({unit,a,radius,delay:(i%5)*.16});
+  }
+  // Quatro tanques de guerra entram fisicamente no cenário e fecham o perímetro externo.
+  for(let i=0;i<4;i++){
+    const a=i*Math.PI/2+Math.PI/4, radius=27;
+    const tank=makeArmyTank(i);
+    tank.group.position.set(baseX+Math.sin(a)*radius,0,baseZ+Math.cos(a)*radius);
+    tank.group.rotation.y=Math.atan2(tank.group.position.x-baseX,tank.group.position.z-baseZ);
+    armyTanks.push({...tank,a,startRadius:radius});
+  }
+  armyCameraStart={position:camera.position.clone(),quaternion:camera.quaternion.clone(),fov:camera.fov};
+  armyPhase=-1;
+  {const bb=new THREE.Box3().setFromObject(robot);const hh=bb.max.y-player.position.y;if(isFinite(hh)&&hh>1)armyH=THREE.MathUtils.clamp(hh,2.5,9);}
+  const ovb=buildArmyOverlay();ovb.querySelector('#armyFlash').style.opacity=0;ovb.querySelector('#armyFade').style.opacity=0;ovb.classList.add("on");
+  document.body.classList.add("army-cutscene");
+  Sound.heatWarning();
+}
+function updateArmySurround(dt){
+  if(!armyScene)return;
+  armySceneT+=dt;
+  const T=armySceneT,baseX=player.position.x,baseZ=player.position.z,yaw=player.rotation.y;
+  const cl=THREE.MathUtils.clamp,sm=x=>{x=cl(x,0,1);return x*x*(3-2*x);};
+  const T1=1.6,T2=4.4,T3=7.4,TEND=10.6;            // fases: panorama / cerco / rendição / algemas
+  const phase=T<T1?0:T<T2?1:T<T3?2:3;
+  // legendas por fase
+  if(phase!==armyPhase&&armyOverlay){
+    armyPhase=phase;
+    const txt=[["ALERTA — FORÇAS MILITARES","O EXÉRCITO ISOLOU A ÁREA."],["LARGUE AS ARMAS!","VOCÊ ESTÁ CERCADO. NÃO SE MOVA!"],["MÃOS PARA CIMA!","RENDA-SE AGORA!"],["VOCÊ ESTÁ PRESO!","O GLADIADOR FOI DETIDO PELAS FORÇAS ARMADAS."]][phase];
+    armyOverlay.querySelector('.armyTitle').textContent=txt[0];armyOverlay.querySelector('.armySub').textContent=txt[1];
+    if(phase===3)Sound.heatWarning();
+  }
+  // soldados: aproximam, apontam as armas e fecham o cerco; um deles avança para algemar
+  const front=Math.atan2(-Math.sin(yaw),-Math.cos(yaw)); // ângulo (em torno do jogador) à frente dele
+  let cuffer=null,bestD=9;
+  for(const item of armySoldiers){const d=Math.abs(Math.atan2(Math.sin(item.a-front),Math.cos(item.a-front)));if(d<bestD){bestD=d;cuffer=item;}}
+  for(const item of armySoldiers){
+    const t=sm((T-item.delay)/3.8);
+    let finalRadius=THREE.MathUtils.lerp(3.8,3.1,sm((T-T2)/2.5));
+    if(item===cuffer&&T>T3-.4)finalRadius=THREE.MathUtils.lerp(3.1,1.75,sm((T-T3+.4)/1.2));
+    const radius=THREE.MathUtils.lerp(item.radius,finalRadius,t);
+    const g=item.unit.group;
+    g.position.set(baseX+Math.sin(item.a)*radius,0,baseZ+Math.cos(item.a)*radius);
+    g.rotation.y=Math.atan2(baseX-g.position.x,baseZ-g.position.z);
+    const moving=t<1||(item===cuffer&&T>T3-.4&&T<T3+.9);
+    const walk=moving?Math.sin(T*8+item.unit.phase):0;
+    item.unit.legs[0].rotation.x=walk*.5;item.unit.legs[1].rotation.x=-walk*.5;
+    const aim=sm((T-T2)/.8);                         // a partir da fase 2 todos apontam as armas
+    item.unit.arms[0].rotation.x=THREE.MathUtils.lerp(-.35+Math.abs(walk)*.15,-1.4,aim);
+    item.unit.arms[1].rotation.x=THREE.MathUtils.lerp(-.65+Math.abs(walk)*.12,-1.5,aim);
+    item.unit.arms[0].rotation.z=THREE.MathUtils.lerp(0,.5,aim);   // mão esquerda apoia o fuzil
+  }
+  // tanques fecham o perímetro externo, canhões apontados para o jogador
+  const tEase=sm(T/7.2);
+  for(const tank of armyTanks){
+    const r=THREE.MathUtils.lerp(tank.startRadius,11,tEase);
+    tank.group.position.set(baseX+Math.sin(tank.a)*r,0,baseZ+Math.cos(tank.a)*r);
+    tank.group.rotation.y=Math.atan2(tank.group.position.x-baseX,tank.group.position.z-baseZ);
+    tank.turret.rotation.y=Math.sin(T*.8+tank.index)*.06;
+  }
+  // jogador: levanta as mãos (rendição) e depois baixa à frente para as algemas
+  const up=sm((T-T2-.4)/1.1),down=sm((T-T3)/.7);
+  const armRot=THREE.MathUtils.lerp(THREE.MathUtils.lerp(0,2.7,up),.75,down);
+  leftArm.rotation.x=armRot;rightArm.rotation.x=armRot;
+  player.rotation.x=THREE.MathUtils.lerp(0,.1,sm((T-T2)/2.5));
+  if(T>=T3){
+    if(!armyCuffs)makeArmyCuffs();
+    armyCuffs.position.set(baseX,0,baseZ);armyCuffs.rotation.y=yaw;
+    armyCuffs.scale.setScalar(THREE.MathUtils.lerp(.01,1,sm((T-T3)/.25)));
+  }
+  // câmera cinematográfica: panorama alto -> órbita do cerco -> close no rosto -> afasta ao ser preso
+  const orb=T<T2?THREE.MathUtils.lerp(.55,Math.PI-.55,sm((T-.3)/(T2-.3))):Math.PI-.55+Math.min(.35,(T-T2)*.06);
+  const H=armyH,k=Math.max(1,H/3.2);              // escala pela altura real do personagem
+  const dist=k*(T<T1?THREE.MathUtils.lerp(9.5,8.2,T/T1):T<T2?THREE.MathUtils.lerp(8.2,5.2,sm((T-T1)/(T2-T1))):T<T3?THREE.MathUtils.lerp(5.2,3.9,sm((T-T2)/(T3-T2))):THREE.MathUtils.lerp(3.9,5.2,sm((T-T3)/(TEND-T3))));
+  // câmera sempre acima da cabeça, olhando levemente de cima para mostrar o personagem inteiro (rosto no close)
+  const h=T<T2?THREE.MathUtils.lerp(H*1.9,H*1.25,sm(T/T2)):T<T3?THREE.MathUtils.lerp(H*1.25,H*1.1,sm((T-T2)/(T3-T2))):THREE.MathUtils.lerp(H*1.1,H*1.5,sm((T-T3)/(TEND-T3)));
+  const ang=yaw+orb;
+  const shake=phase===2?Math.sin(T*23)*.012:0;
+  const camPos=new THREE.Vector3(baseX+Math.sin(ang)*dist+shake,h,baseZ+Math.cos(ang)*dist);
+  camera.position.lerp(camPos,1-Math.exp(-8*dt));
+  const lookY=T<T2?H*.5:T<T3?THREE.MathUtils.lerp(H*.5,H*.72,sm((T-T2)/1.5)):THREE.MathUtils.lerp(H*.72,H*.55,sm((T-T3)/(TEND-T3)));
+  camera.lookAt(baseX,lookY,baseZ);
+  const fovT=T<T2?60:T<T3?THREE.MathUtils.lerp(60,40,sm((T-T2)/(T3-T2))):THREE.MathUtils.lerp(40,52,sm((T-T3)/(TEND-T3)));
+  if(Math.abs(camera.fov-fovT)>.01){camera.fov=fovT;camera.updateProjectionMatrix();}
+  // flash do "clique" das algemas e fade final
+  if(armyOverlay){
+    armyOverlay.querySelector('#armyFlash').style.opacity=cl(.85-(T-T3)*4,0,.85)*(T>=T3?1:0);
+    armyOverlay.querySelector('#armyFade').style.opacity=cl((T-(TEND-1))/.9,0,1);
+  }
+  if(T>=TEND){
+    armyScene=false;
+    leftArm.rotation.x=0;rightArm.rotation.x=0;player.rotation.x=0;
+    if(armyCameraStart&&armyCameraStart.fov){camera.fov=armyCameraStart.fov;camera.updateProjectionMatrix();}
+    if(armyOverlay)armyOverlay.classList.remove("on");
+    document.body.classList.remove("army-cutscene");
+    const msg=document.querySelector(".gameover-panel p");if(msg)msg.textContent="O Gladiador foi cercado e preso pelo Exército. A cidade perdeu seu herói.";
+    showGameOver();
+  }
+}
+
+/* ===== JORNAL DE TV: noticiário falando mal do personagem antes da prisão ===== */
+function showTvNews(done){
+  if(tvOn){return;}
+  tvOn=true;clearKeys();fireHeld=false;aimHeld=false;
+  if(document.pointerLockElement)document.exitPointerLock();
+  let ov=document.getElementById("tvOv");
+  if(!ov){
+    const st=document.createElement("style");
+    st.textContent=`#tvOv{position:fixed;inset:0;z-index:77;display:none;background:#000;overflow:hidden;font-family:Arial,Helvetica,sans-serif;cursor:default}#tvOv.on{display:block;animation:tvOn .55s ease-out}
+@keyframes tvOn{0%{transform:scaleY(.01);filter:brightness(4)}60%{transform:scaleY(1.02,.9);filter:brightness(2)}100%{transform:none;filter:none}}
+#tvOv .st{position:absolute;inset:0;background:linear-gradient(180deg,#07142e 0%,#12376b 58%,#0a1a35 58.1%,#0a1a35 100%)}
+#tvOv .win{position:absolute;left:4%;right:4%;top:9%;height:40%;background:linear-gradient(180deg,#223f78,#6b5a8f 80%,#d98a5a);border:4px solid #0b1020;opacity:.85}
+#tvOv .win i{position:absolute;bottom:0;background:#0b1328;width:5%}
+#tvOv .desk{position:absolute;left:0;right:0;bottom:22%;height:7%;background:linear-gradient(#2c3550,#161c30);border-top:4px solid #8fa4d6}
+#tvOv .anc{position:absolute;bottom:29%;width:15vmin;height:34vmin;transform-origin:50% 100%}
+#tvOv .anc .h{position:absolute;left:25%;top:0;width:50%;height:30%;border-radius:50%;background:#e0b08c}
+#tvOv .anc .h:before{content:"";position:absolute;left:-4%;right:-4%;top:-6%;height:55%;border-radius:50% 50% 20% 20%;background:var(--hair)}
+#tvOv .anc .b{position:absolute;left:0;right:0;top:30%;bottom:0;border-radius:40% 40% 0 0;background:var(--suit)}
+#tvOv .anc.talk{animation:tvTalk .35s infinite alternate}@keyframes tvTalk{to{transform:translateY(-1.2%) rotate(.8deg)}}
+#tvOv .anc.a{left:22%;--hair:#2a1b14;--suit:#8e1a24}#tvOv .anc.b2{left:58%;--hair:#b9a27a;--suit:#1d3d73}
+#tvOv .logo{position:absolute;left:3%;top:4%;display:flex;gap:10px;align-items:center;color:#fff;font-weight:900;letter-spacing:2px;text-shadow:0 2px 4px #000;z-index:3}
+#tvOv .logo b{background:#d6a300;color:#111;padding:4px 10px;font-size:clamp(14px,2.4vw,24px)}#tvOv .live{background:#d01822;padding:3px 9px;font-size:clamp(11px,1.6vw,16px);animation:tvLive 1s steps(1) infinite}
+@keyframes tvLive{50%{opacity:.35}}
+#tvOv .pip{position:absolute;right:3%;top:5%;width:27%;aspect-ratio:4/3;border:4px solid #fff;background:radial-gradient(circle,#222 1.2px,transparent 1.6px) 0 0/5px 5px,linear-gradient(160deg,#8a8579,#4d4a43);box-shadow:0 6px 20px #000;z-index:3;overflow:hidden}
+#tvOv .pip:before{content:"";position:absolute;left:34%;bottom:0;width:32%;height:72%;background:#111;border-radius:45% 45% 0 0}
+#tvOv .pip:after{content:"";position:absolute;left:41%;top:14%;width:18%;height:26%;background:#1b1b1b;border-radius:50%}
+#tvOv .pip em{position:absolute;left:0;right:0;bottom:0;background:#c4111b;color:#fff;text-align:center;font:900 clamp(10px,1.6vw,17px) Arial;letter-spacing:2px;padding:3px 2px;font-style:normal;z-index:2}
+#tvOv .pip u{position:absolute;left:0;right:0;top:0;background:rgba(0,0,0,.7);color:#fff;font:700 clamp(9px,1.2vw,12px) Arial;letter-spacing:1px;text-align:center;padding:2px;text-decoration:none;z-index:2}
+#tvOv .l3{position:absolute;left:0;right:0;bottom:6%;z-index:3}
+#tvOv .hd{display:flex;align-items:stretch;margin:0 3%}#tvOv .hd b{background:#d01822;color:#fff;padding:8px 14px;font:900 clamp(14px,2.2vw,24px) Arial;letter-spacing:2px;display:flex;align-items:center}
+#tvOv .hd span{flex:1;background:#0b1a3a;color:#fff;padding:8px 16px;font:900 clamp(16px,3vw,34px) Arial;letter-spacing:1px;text-transform:uppercase;border-bottom:4px solid #d6a300}
+#tvOv .cap{margin:0 3%;background:rgba(255,255,255,.95);color:#111;padding:10px 16px;font:700 clamp(13px,2vw,22px) Arial;min-height:2.6em;line-height:1.3}
+#tvOv .tick{position:absolute;left:0;right:0;bottom:0;height:5.5%;background:#d6a300;color:#111;overflow:hidden;white-space:nowrap;font:900 clamp(11px,1.6vw,16px) Arial;display:flex;align-items:center;z-index:3}
+#tvOv .tick span{display:inline-block;padding-left:100%;animation:tvTick 22s linear infinite}@keyframes tvTick{to{transform:translateX(-100%)}}
+#tvOv .scan{position:absolute;inset:0;z-index:5;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.22) 0 1px,transparent 1px 3px);box-shadow:inset 0 0 14vmax rgba(0,0,0,.75);animation:tvFlick .12s infinite alternate}@keyframes tvFlick{to{opacity:.86}}
+#tvOv .skip{position:absolute;right:3%;bottom:7%;z-index:6;color:#fff;font:700 11px Arial;letter-spacing:3px;opacity:.7;text-shadow:0 1px 3px #000;display:none}`;
+    document.head.appendChild(st);
+    ov=document.createElement("div");ov.id="tvOv";
+    ov.innerHTML=`<div class="st"></div><div class="win">${[8,20,31,44,58,70,82].map((x,i)=>`<i style="left:${x}%;height:${30+(i*37)%45}%"></i>`).join("")}</div>
+<div class="anc a" id="tvA"><div class="h"></div><div class="b"></div></div><div class="anc b2" id="tvB"><div class="h"></div><div class="b"></div></div><div class="desk"></div>
+<div class="logo"><b>CANAL 7</b><span>NOTÍCIAS</span><span class="live">● AO VIVO</span></div>
+<div class="pip"><u>IMAGENS DO INCIDENTE</u><em id="tvPipName"></em></div>
+<div class="l3"><div class="hd"><b>URGENTE</b><span id="tvHead"></span></div><div class="cap" id="tvCap"></div></div>
+<div class="tick"><span id="tvTick"></span></div><div class="skip">ENTER · PULAR</div><div class="scan"></div>`;
+    document.body.appendChild(ov);
+    const blk=e=>{if(!tvOn)return;e.stopImmediatePropagation();e.preventDefault();};
+    addEventListener("keydown",e=>{if(!tvOn)return;blk(e);if(ov._ready&&["Enter"," ","Escape","e","E"].includes(e.key))ov._skip&&ov._skip();},true);
+    addEventListener("keyup",blk,true);
+    ["mouseup","pointerdown","pointerup","wheel","contextmenu"].forEach(n=>addEventListener(n,blk,true));
+    addEventListener("mousedown",e=>{if(!tvOn)return;blk(e);if(ov._ready&&ov._skip)ov._skip();},true);
+  }
+  const P=NEWS_CHARACTER_NAMES[selectedChar]||"GLADIADOR";
+  const L=[
+    ["HERÓI OU VILÃO?",0,"Boa noite. O herói que esta cidade tanto admirava acaba de mostrar o seu verdadeiro rosto."],
+    ["AGRESSÃO A CIVIS PELA 3ª VEZ",1,`${P} atacou moradores indefesos em plena luz do dia, diante de dezenas de testemunhas.`],
+    ["“AMEAÇA PÚBLICA”, DIZEM ESPECIALISTAS",0,"Para analistas, ele é mais perigoso do que os próprios vilões que dizia combater. Um fracasso como protetor."],
+    ["EXÉRCITO AUTORIZADO A INTERVIR",1,"Moradores têm medo de sair de casa. O governo autorizou intervenção militar imediata para detê-lo."],
+    ["FIQUE EM CASA — ÁREA ISOLADA",0,"As Forças Armadas já cercam a região. Não se aproxime do criminoso. Voltamos após o intervalo."]
+  ];
+  ov.querySelector("#tvPipName").textContent="PROCURADO: "+P;
+  ov.querySelector("#tvTick").textContent=`PLANTÃO: ${P} É ACUSADO DE AGREDIR CIVIS ★ PREFEITURA PEDE CALMA ★ TROPAS A CAMINHO ★ POPULAÇÃO EXIGE PRISÃO ★ `.repeat(3);
+  const head=ov.querySelector("#tvHead"),cap=ov.querySelector("#tvCap"),A=ov.querySelector("#tvA"),B=ov.querySelector("#tvB");
+  ov._ready=false;ov.classList.add("on");Sound.news();
+  tvTimers.forEach(clearTimeout);tvTimers=[];
+  let finished=false;
+  const finish=()=>{
+    if(finished)return;finished=true;tvTimers.forEach(clearTimeout);tvTimers=[];
+    ov.classList.remove("on");tvOn=false;ov._skip=null;
+    setTimeout(()=>{if(typeof done==="function")done();},250);
+  };
+  ov._skip=finish;
+  tvTimers.push(setTimeout(()=>{ov._ready=true;},1500));
+  let t0=700;
+  L.forEach((ln,i)=>{
+    tvTimers.push(setTimeout(()=>{
+      head.textContent=ln[0];cap.textContent="";
+      A.classList.toggle("talk",ln[1]===0);B.classList.toggle("talk",ln[1]===1);
+      let k=0;const txt=ln[2];
+      const typer=setInterval(()=>{cap.textContent=txt.slice(0,++k);if(k>=txt.length)clearInterval(typer);},28);
+      tvTimers.push(typer);
+    },t0));
+    t0+=Math.max(3000,ln[2].length*28+1200);
+  });
+  tvTimers.push(setTimeout(finish,t0+300));
+}
+function closeNews(){
+  if(!newsOn)return;
+  newsOn=false;clearTimeout(newsAuto);
+  document.getElementById("newsOv").classList.remove("on");
+  clearKeys();
+  if(civHits>=3){setTimeout(()=>showTvNews(beginArmySurround),500);return;}
+  setTimeout(()=>{
+    showLevelBanner("NÃO ATAQUE OS CIVIS!","Eles precisam da sua proteção.");
+    Sound.heatWarning();
+    spawnDmgText(new THREE.Vector3(player.position.x,playerAlt()+5,player.position.z),"NÃO ATAQUE OS CIVIS!","#ff4a4a",32);
+  },350);
+}
+function hurtCivilian(c){
+  const p=c.group.position;
+  spawnDmgText(new THREE.Vector3(p.x,p.y+2.7,p.z),"AI!","#ffffff",30);
+  if(c.route){   // pedestre da cidade: cambaleia para trás e fica parado um instante
+    c.pause=2.5;c.moving=false;c.g.rotation.x=-.45;
+    setTimeout(()=>{c.g.rotation.x=0;},650);
+  }
+  // Escalonamento de punição: 1º golpe gera o primeiro aviso; depois,
+  // são necessários cinco golpes adicionais para cada um dos dois avisos seguintes.
+  if(civHits===0){
+    civHits=1;civPunchesSinceNotice=0;openNews();return;
+  }
+  civPunchesSinceNotice++;
+  if(civPunchesSinceNotice>=5){
+    civPunchesSinceNotice=0;civHits=Math.min(3,civHits+1);openNews();return;
+  }
+  spawnDmgText(new THREE.Vector3(player.position.x,playerAlt()+5,player.position.z),`AVISO ${civHits}: ${5-civPunchesSinceNotice} GOLPES ATÉ O PRÓXIMO AVISO!`,"#ffb347",28);
+}
+
 let paused=false;
 let last=performance.now();
 function animate(now){
   requestAnimationFrame(animate);
   let dt=Math.min((now-last)/1000,.05);last=now;
-  if(paused){dt=0;}
+  // A cutscene do Exército precisa continuar contando o tempo; apenas a simulação normal fica congelada.
+  if(paused||newsOn||tvOn){dt=0;}
   const rdt=dt;
   if(hitStop>0){hitStop-=dt;dt*=.03;}
   else if(finishT>0){finishT-=rdt/1.1;dt*=.22;}   // finalização em câmera lenta       // hit stop: congela a ação por 2–4 quadros
 
+  if(armyScene)updateArmySurround(rdt);
   if(Cine.active){updateCityLife(rdt);Cine.update(rdt,dt);}
-  else if(gameStarted){
+  else if(gameStarted&&!armyScene){
     if(!isPlayerDown){
       if(fireHeld&&mode===MODE.ROBOT)shoot();
       updateRobot(dt);updateCamera(dt);
@@ -6239,11 +6901,13 @@ function animate(now){
     updateWeaponHeat(dt);
     const edt=focusT>0?dt*.3:dt;if(focusT>0)focusT-=rdt;
     updateNPCs(edt);updateProjectiles(dt);updateEnemyProjectiles(edt);updateHitFx(dt);updateDebris(dt);updateFlashes(dt);updateDmgNums(rdt);
-  }else{
+  }else if(!armyScene){
+    // Não permitir que a câmera de introdução sobrescreva a câmera dirigida da prisão.
     updateIntroCamera(dt);
   }
-  if(gameStarted&&!paused)updateWorldCharacters(rdt);
-  updateSpawn(dt);
+  // Congela os NPCs e spawns durante a prisão; a cena militar controla os atores e a câmera.
+  if(gameStarted&&!paused&&!armyScene)updateWorldCharacters(rdt);
+  if(!armyScene)updateSpawn(dt);
   sun.position.set(player.position.x+45,60,player.position.z+25);
   sun.target.position.set(player.position.x,0,player.position.z);
   hud();
@@ -6819,6 +7483,7 @@ const gameOverOverlay=document.getElementById("gameOverOverlay");
 function showGameOver(){
   if(gameOverShown)return;
   gameOverShown=true;
+  if(civHits>=3){const msg=document.querySelector(".gameover-panel p");if(msg)msg.textContent="O exército cercou o Gladiador. A cidade perdeu seu herói.";}
   Sound.setTheme("normal");
   clearKeys();
   if(document.pointerLockElement)document.exitPointerLock();
@@ -6828,6 +7493,12 @@ function showGameOver(){
 }
 function retryFromGameOver(){
   gameOverOverlay.classList.remove("visible");
+  civHits=0;civPunchesSinceNotice=0;
+  armyScene=false;armySceneT=0;
+  document.body.classList.remove("army-cutscene");
+  if(armyOverlay)armyOverlay.classList.remove("on");
+  for(const item of armySoldiers){if(item.unit&&item.unit.group)scene.remove(item.unit.group);}
+  armySoldiers.length=0;for(const tank of armyTanks){if(tank.group&&tank.group.parent)tank.group.parent.remove(tank.group);}armyTanks.length=0;if(armyCuffs){scene.remove(armyCuffs);armyCuffs=null;}player.rotation.x=0;
   Sound.setTheme("normal");
   if(missionActive){
     missionActive=false;missionStage="exploration";missionWave=0;spawnQueue=[];activeMissionIndex=-1;
@@ -6870,7 +7541,16 @@ soundToggleEl.addEventListener("click",()=>{
 });
 
 document.querySelectorAll(".char-card").forEach(card=>{
-  const pick=()=>{Sound.resume();setCharacter(card.dataset.char);};
+  const pick=()=>{
+    Sound.resume();
+    setCharacter(card.dataset.char);
+    // Mantém os personagens vagando sincronizados com a seleção feita no menu.
+    // Sem reconstruir os atores, uma cópia do personagem recém-selecionado
+    // pode continuar circulando pela cidade como se fosse outro personagem.
+    if(typeof worldCharacters!=="undefined"&&typeof createWorldCharacterActors==="function"){
+      createWorldCharacterActors();
+    }
+  };
   card.addEventListener("click",pick);
   card.addEventListener("keydown",e=>{
     e.stopPropagation();
@@ -6891,6 +7571,8 @@ const WALK_NODE_INDEX={leftLeg:cloneNodeIndex(leftLeg),rightLeg:cloneNodeIndex(r
 function cloneCurrentCharacter(){
   const g=player.clone(true),nodes=[];g.traverse(o=>{nodes.push(o);if(o.isMesh&&o.material){if(Array.isArray(o.material))o.material=o.material.map(m=>m.clone());else o.material=o.material.clone();}});
   g.visible=true;g.scale.setScalar(1);g.position.copy(player.position);g.rotation.copy(player.rotation);
+  g.userData.isWorldCharacterActor=true;
+  g.userData.worldCharacterId=selectedChar;
   return {id:selectedChar,g,walk:{leftLeg:nodes[WALK_NODE_INDEX.leftLeg],rightLeg:nodes[WALK_NODE_INDEX.rightLeg],leftArm:nodes[WALK_NODE_INDEX.leftArm],rightArm:nodes[WALK_NODE_INDEX.rightArm]},phase:Math.random()*6,target:null,wait:0};
 }
 function worldSpawnFor(id){
@@ -6910,10 +7592,21 @@ function findCharacterRoamPoint(actor){
   }
   return {x:actor.g.position.x+(Math.random()<.5?-1:1)*12,z:actor.g.position.z+(Math.random()<.5?-1:1)*12};
 }
+function setWorldCharacterActorsVisible(visible){
+  for(const id of WORLD_CHAR_ORDER){
+    const actor=worldCharacters[id];
+    if(actor&&actor.g)actor.g.visible=visible;
+  }
+}
 function updateWorldCharacterPanel(){
   switchPanel.querySelectorAll(".switch-card").forEach(b=>b.classList.toggle("active",b.dataset.switchChar===selectedChar));
 }
 function createWorldCharacterActors(){
+  // Remove TODO ator existente (inclusive o do personagem que agora é o jogador) antes de recriar:
+  // evita o clone duplicado ao trocar com ALT ou ao escolher outro personagem no menu.
+  const staleAll=[];scene.traverse(o=>{if(o.userData&&o.userData.isWorldCharacterActor)staleAll.push(o);});
+  for(const o of staleAll){o.visible=false;if(o.parent)o.parent.remove(o);}
+  for(const k of Object.keys(worldCharacters))worldCharacters[k]=null;
   const activeId=selectedChar,activePos={x:player.position.x,z:player.position.z},activeYaw=player.rotation.y;
   // Cria exatamente um ator para cada personagem que não está sob controle.
   for(const id of WORLD_CHAR_ORDER){
@@ -6933,20 +7626,36 @@ function switchWorldCharacter(id){
   if(!WORLD_CHAR_ORDER.includes(id)||id===selectedChar||!gameStarted||paused||missionActive||Cine.active||isPlayerDown)return false;
   const next=worldCharacters[id];if(!next||!next.g)return false;
   const oldId=selectedChar;
-  // Remove qualquer cópia antiga do personagem que está prestes a ser controlado.
-  if(next.g.parent)next.g.parent.remove(next.g);
-  worldCharacters[id]=null;
-  const oldActor=cloneCurrentCharacter();oldActor.id=oldId;oldActor.g.visible=true;
-  oldActor.target=findCharacterRoamPoint(oldActor);
-  const previousOld=worldCharacters[oldId];
-  if(previousOld&&previousOld.g&&previousOld.g.parent)previousOld.g.parent.remove(previousOld.g);
-  scene.add(oldActor.g);worldCharacters[oldId]=oldActor;
+  const oldPos=player.position.clone(),oldYaw=player.rotation.y;
   const nextPos=next.g.position.clone(),nextYaw=next.g.rotation.y;
-  setCharacter(id);player.position.set(nextPos.x,0,nextPos.z);player.rotation.y=nextYaw;player.visible=true;
+
+  // Reconstrói a população de NPCs a partir do personagem realmente selecionado.
+  // Isso evita deixar clones antigos/duplicados na cena após várias trocas com ALT.
+  const staleActors=[];
+  scene.traverse(o=>{if(o.userData&&o.userData.isWorldCharacterActor)staleActors.push(o);});
+  for(const actor of staleActors){actor.visible=false;if(actor.parent)actor.parent.remove(actor);}
+  for(const key of Object.keys(worldCharacters))worldCharacters[key]=null;
+
+  setCharacter(id);
+  player.position.set(nextPos.x,0,nextPos.z);
+  player.rotation.y=nextYaw;
+  player.visible=true;
   mode=MODE.ROBOT;robot.visible=true;human.visible=false;resetRobotTransformPose();
   robot.position.y=ROBOT_GROUND_Y;robotSpeed=0;robotVel.set(0,0,0);robotJumping=false;flying=false;shieldUp=false;
   inventoryCombatMode="fists";fireHeld=false;aimHeld=false;wantFire=false;
-  updateWorldCharacterPanel();showLevelBanner(WORLD_CHAR_NAMES[id],"Personagem alterado.");
+
+  // Cria somente os dois personagens que não estão sob controle.
+  createWorldCharacterActors();
+  // O personagem que acabou de deixar de ser controlado fica no ponto anterior do jogador.
+  const oldActor=worldCharacters[oldId];
+  if(oldActor&&oldActor.g){
+    oldActor.g.position.set(oldPos.x,0,oldPos.z);
+    oldActor.g.rotation.y=oldYaw;
+    oldActor.target=findCharacterRoamPoint(oldActor);
+  }
+  player.visible=true;
+  updateWorldCharacterPanel();
+  showLevelBanner(WORLD_CHAR_NAMES[id],"Personagem alterado.");
   return true;
 }
 function updateWorldCharacters(dt){
