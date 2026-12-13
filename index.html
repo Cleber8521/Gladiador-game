@@ -6211,6 +6211,8 @@ const Cine=(()=>{
     if(t>=s.d){si++;if(si>=shots.length)finish();else begin();}
   }
 
+  let figurantes=[];                 // vilões criados só para a cena (não estão na lista da luta)
+  const figurante=n=>{figurantes.push(n);return n;};
   function animCast(w,s,talking,excl,yell){
     const tt=performance.now()*.001,spk=s.say?s.say[0]:"";
     if(player.visible&&mode===MODE.ROBOT&&!spawning){
@@ -6221,15 +6223,18 @@ const Cine=(()=>{
         rightArm.rotation.x+=(.35+.5*excl)*talking*(.6+.4*Math.sin(tt*3));
       }
     }
-    for(const n of npcs){
-      if(!n.r15||!n.group.visible)continue;
+    figurantes=figurantes.filter(n=>n.group.parent);
+    const elenco=[...new Set([...npcs,...figurantes])];
+    for(const n of elenco){
+      if(!n.group.visible)continue;
+      if(!n.r15){if(figurantes.includes(n))animComum(n,performance.now()*.001+elenco.indexOf(n)*1.7,w);continue;}
       const pos=n.group.position,d=Math.hypot(player.position.x-pos.x,player.position.z-pos.z);
       /* velocidade real do deslocamento na cena: se andou, as pernas andam */
       const passo=n._cx===undefined?0:Math.hypot(pos.x-n._cx,pos.z-n._cz);
       const vel=w>0&&passo<3?passo/w:0;n._cx=pos.x;n._cz=pos.z;
       const fala=spk===n.def.name;
       n.gesto=q=>{
-        const fase=tt+npcs.indexOf(n)*2.3;
+        const fase=tt+elenco.indexOf(n)*2.3;
         if(n.type!=="boss1"){gestoChefe(q,fase,vel>.3,fala,fala&&yell,talking);return;}
         gestoChefe(q,fase*1.35,vel>.3,fala,fala&&yell,talking);
         soltarMagnar(n,q,tt,vel>.3,fala?talking:0);
@@ -6266,6 +6271,16 @@ const Cine=(()=>{
       else if(g===2){q.lArm=q.rArm=.3;q.lArmZ=-.8;q.rArmZ=.8;q.lElbow=q.rElbow=2;q.waistX=.12;q.neckX=.15;}   // exibe força
       else{q.lArm=.9;q.lElbow=1.4;q.rArm=-.35;q.rElbow=1.2;q.waistY=.28;q.waistX=-.2;q.hipY-=.14;q.lHip+=.35;q.lKnee-=.5;q.rKnee-=.3;} // posição de luta
     }
+  }
+  /* soldados da cena de abertura: mesmos gestos, direto nas juntas */
+  function animComum(n,tt,w){
+    const q=neutralPose();gestoChefe(q,tt,false,false,false,0);
+    const s=Math.sin,k=1-Math.exp(-10*w),vai=(o,x,y,z)=>{o.rotation.x+=(x-o.rotation.x)*k;o.rotation.y+=(y-o.rotation.y)*k;o.rotation.z+=(z-o.rotation.z)*k;};
+    vai(n.torso,q.waistX+s(tt*2.4)*.05,q.waistY+s(tt*1.6)*.15,s(tt*1.3)*.05);
+    vai(n.head,q.neckX,q.neckY+s(tt*2)*.2,0);
+    vai(n.armL,q.lArm+s(tt*3)*.15,0,q.lArmZ-.1);vai(n.armR,q.rArm+s(tt*3+2)*.15,0,q.rArmZ+.1);
+    vai(n.legL,q.lHip,0,0);vai(n.legR,q.rHip,0,0);
+    if(n.legL.userData.knee){n.legL.userData.knee.rotation.x=q.lKnee;n.legR.userData.knee.rotation.x=q.rKnee;}
   }
   /* MAGNAR é pesado e de braços curtos: nunca para, joga o peso do corpo e exagera os gestos */
   function soltarMagnar(n,q,tt,andando,voz){
@@ -6305,7 +6320,7 @@ const Cine=(()=>{
     const C=V(px+fx*13,2.5,pz+fz*13);
     let dummies=[];
     const mk=(type,o)=>{
-      const n=createNPC(C.x+rx*o,C.z+rz*o,0,type);
+      const n=figurante(createNPC(C.x+rx*o,C.z+rz*o,0,type));
       n.group.rotation.y=Math.atan2(n.group.position.x-px,n.group.position.z-pz);return n;
     };
     const clean=()=>{for(const n of dummies)removeNPC(n);dummies=[];};
@@ -6397,7 +6412,7 @@ const Cine=(()=>{
       {type:"boss2",x:px+3,z:pz-38}
     ];
     for(const a of specs){
-      const n=createNPC(a.x,a.z,0,a.type);
+      const n=figurante(createNPC(a.x,a.z,0,a.type));
       const q=pontoLivre(px,pz,Math.hypot(a.x-px,a.z-pz),Math.atan2(a.x-px,a.z-pz),raioChefe(n));
       a.x=q.x;a.z=q.z;n.group.position.x=q.x;n.group.position.z=q.z;
       n.group.visible=true;
@@ -6439,7 +6454,7 @@ const Cine=(()=>{
   function cityAttackIntro(index,done){
     if(active)return false;
     const mission=MISSIONS[index],type=mission.boss,px=player.position.x,pz=player.position.z;
-    const n=createNPC(px+42,pz-34,0,type);
+    const n=figurante(createNPC(px+42,pz-34,0,type));
     const ini=pontoLivre(px,pz,54,Math.atan2(42,-34),raioChefe(n));
     n.group.position.x=ini.x;n.group.position.z=ini.z;
     n.group.visible=true;
