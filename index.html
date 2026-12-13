@@ -1070,59 +1070,182 @@ scene.add(player);
 const robot=new THREE.Group();
 player.add(robot);
 
-/* Forma humana do Gladiador: capacete TOUR, camisa amarela e colete verde. */
+/* Forma humana — personagem estilizado 3D, proporções de animação R15.
+   Silhueta esguia, volumes orgânicos, roupa com camadas e rosto expressivo. */
 const human=new THREE.Group();
 player.add(human);
 human.visible=false;
-const humanMat=(color,roughness=.82)=>new THREE.MeshStandardMaterial({color,roughness});
-const hSkin=humanMat(0xb87950),hHair=humanMat(0x241b17),hHelmet=humanMat(0xb52a12,.48),
-      hHelmetLight=humanMat(0xe34a22,.42),hShirt=humanMat(0xe6dfc4),hSleeve=humanMat(0xc58a27),
-      hVest=humanMat(0x174b32),hVestEdge=humanMat(0x286447),hPants=humanMat(0x292d32),hBoot=humanMat(0x17191c),
-      hEye=humanMat(0x211b17),hWhite=humanMat(0xe9dfc9);
+const humanMat=(color,roughness=.82,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
+const hSkin=humanMat(0xc58560),hSkinLight=humanMat(0xcf906b),hHair=humanMat(0x2a1b14),
+ hHairLight=humanMat(0x44302a),hHelmet=humanMat(0xa82a1c,.48,.08),hHelmetLight=humanMat(0xbd3524,.42,.08),
+ hShirt=humanMat(0xd8c7a0),hSleeve=humanMat(0xc08a1e),hVest=humanMat(0x263b23),
+ hVestEdge=humanMat(0x334c2e),hPants=humanMat(0x2e2a2b),hPantsLight=humanMat(0x3a3536),
+ hBoot=humanMat(0x4a2e20),hBootLight=humanMat(0x68432f),hEye=humanMat(0x241b18),
+ hWhite=humanMat(0xf4eee1),hSole=humanMat(0x201b19),hBuckle=humanMat(0xb18b52,.38,.35);
 function humanMesh(parent,geo,mat,x,y,z,sx=1,sy=1,sz=1){
-  const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;
+ const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);
+ m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;
+}
+const hSphere=(parent,mat,x,y,z,sx,sy,sz)=>humanMesh(parent,new THREE.SphereGeometry(1,24,18),mat,x,y,z,sx,sy,sz);
+function hRounded(parent,mat,x,y,z,sx,sy,sz,r=.08){
+ const m=humanMesh(parent,new THREE.BoxGeometry(sx,sy,sz,2,2,2),mat,x,y,z);
+ return m;
+}
+function hLimb(parent,mat,x,y,z,rx,ry,rz){
+ const g=new THREE.Group();g.position.set(x,y,z);parent.add(g);
+ hSphere(g,mat,0,0,0,rx,ry,rz);
+ return g;
 }
 const hTorso=new THREE.Group();human.add(hTorso);
-humanMesh(hTorso,new THREE.BoxGeometry(.62,.72,.34),hShirt,0,1.16,0,.95,1,1);
-humanMesh(hTorso,new THREE.BoxGeometry(.68,.67,.37),hVest,0,1.18,-.018,1,1,1);
-humanMesh(hTorso,new THREE.BoxGeometry(.12,.65,.395),hVestEdge,-.27,1.18,-.025,1,1,1);
-humanMesh(hTorso,new THREE.BoxGeometry(.12,.65,.395),hVestEdge,.27,1.18,-.025,1,1,1);
-humanMesh(hTorso,new THREE.BoxGeometry(.18,.18,.025),hWhite,0,.91,-.215,1,1,1);
-const hNeck=humanMesh(hTorso,new THREE.CylinderGeometry(.105,.12,.18,10),hSkin,0,1.57,0);
-const hHead=new THREE.Group();hTorso.add(hHead);hHead.position.set(0,1.91,-.015);
-humanMesh(hHead,new THREE.SphereGeometry(.255,16,12),hSkin,0,0,0, .88,1.15,.82);
-humanMesh(hHead,new THREE.SphereGeometry(.235,14,10),hHair,0,.105,.025,.92,1.05,.83);
-humanMesh(hHead,new THREE.BoxGeometry(.34,.22,.12),hSkin,0,-.085,-.175,1,1,.55);
-for(const side of [-1,1]){
-  humanMesh(hHead,new THREE.SphereGeometry(.052,10,8),hSkin,side*.225,-.005,-.005,1,1,.7);
-  humanMesh(hHead,new THREE.SphereGeometry(.027,8,6),hWhite,side*.09,.035,-.198,1,1,.5);
-  humanMesh(hHead,new THREE.SphereGeometry(.014,8,6),hEye,side*.09,.035,-.214,1,1,.5);
-  humanMesh(hHead,new THREE.BoxGeometry(.12,.025,.025),hHair,side*.09,.09,-.19,1,1,1);
+// Malha contínua por anéis [y, raioX, raioZ, x, z]; q<1 achata frente e costas.
+function hLoft(parent,mat,rings,q=1){
+ const N=28,p=[],ix=[],pw=v=>Math.sign(v)*Math.pow(Math.abs(v),q);
+ rings=[...rings].sort((a,b)=>a[0]-b[0]);
+ for(const [y,rx,rz,cx=0,cz=0] of rings)for(let j=0;j<N;j++){const a=j/N*Math.PI*2;p.push(cx+pw(Math.cos(a))*rx,y,cz+pw(Math.sin(a))*rz);}
+ for(let i=0;i<rings.length-1;i++)for(let j=0;j<N;j++){const a=i*N+j,c=i*N+(j+1)%N,b=a+N,d=c+N;ix.push(a,b,c,c,b,d);}
+ for(const [i,top] of [[0,false],[rings.length-1,true]]){
+  const r=rings[i],o=p.length/3;p.push(r[3]||0,r[0],r[4]||0);
+  for(let j=0;j<N;j++){const a=i*N+j,c=i*N+(j+1)%N;top?ix.push(o,c,a):ix.push(o,a,c);}
+ }
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setIndex(ix);
+ const uv=[];for(let i=0;i<p.length;i+=3)uv.push((p[i]+p[i+2]*.8)*2.6,(p[i+1]+p[i+2]*.5)*2.6);
+ g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();
+ return humanMesh(parent,g,mat,0,0,0);
 }
-humanMesh(hHead,new THREE.ConeGeometry(.035,.09,8),hSkin,0,-.035,-.225,1,1,.8);
-humanMesh(hHead,new THREE.BoxGeometry(.09,.012,.018),hHair,0,-.145,-.205);
-const hHelmetCap=humanMesh(hHead,new THREE.SphereGeometry(.29,16,10,0,Math.PI*2,0,Math.PI*.56),hHelmet,0,.205,0,1.08,.9,1);
-humanMesh(hHead,new THREE.CylinderGeometry(.3,.3,.035,18),hHelmetLight,0,.13,0,1,1,.9);
-// Inscrição frontal no capacete
-const tourCanvas=document.createElement('canvas');tourCanvas.width=256;tourCanvas.height=96;
-const tourCtx=tourCanvas.getContext('2d');tourCtx.clearRect(0,0,256,96);tourCtx.fillStyle='#f5e8c5';tourCtx.font='bold 58px Arial';tourCtx.textAlign='center';tourCtx.fillText('TOUR',128,68);
-const tourTexture=new THREE.CanvasTexture(tourCanvas);
-humanMesh(hHead,new THREE.PlaneGeometry(.22,.083),new THREE.MeshBasicMaterial({map:tourTexture,transparent:true,depthWrite:false}),0,.205,-.267);
-const hArms=[];
-for(const side of [-1,1]){
-  const pivot=new THREE.Group();pivot.position.set(side*.39,1.43,0);hTorso.add(pivot);hArms.push(pivot);
-  humanMesh(pivot,new THREE.CylinderGeometry(.105,.09,.48,10),hSleeve,0,-.22,0,1,1,1);
-  humanMesh(pivot,new THREE.CylinderGeometry(.075,.07,.28,10),hShirt,0,-.57,0,1,1,1);
-  humanMesh(pivot,new THREE.SphereGeometry(.085,10,8),hSkin,0,-.75,-.005);
+// Peça plana recortada (gola, decote), de frente para -Z.
+function hFlat(parent,mat,pts,z){
+ const s=new THREE.Shape(pts.map(([x,y])=>new THREE.Vector2(x,y)));
+ const m=humanMesh(parent,new THREE.ShapeGeometry(s),mat.clone(),0,0,z);m.material.side=THREE.DoubleSide;return m;
 }
-const hLegs=[];
-for(const side of [-1,1]){
-  const leg=new THREE.Group();leg.position.set(side*.17,.82,0);human.add(leg);hLegs.push(leg);
-  humanMesh(leg,new THREE.BoxGeometry(.22,.55,.25),hPants,0,-.27,0);
-  humanMesh(leg,new THREE.BoxGeometry(.23,.16,.38),hBoot,0,-.59,-.055);
+// Texto "TOUR" (com o triângulo do emblema no colete).
+function hLabel(parent,w,h,x,y,z,logo){
+ const c=document.createElement('canvas');c.width=256;c.height=logo?256:128;
+ const k=c.getContext('2d');k.fillStyle='#f3ead2';k.textAlign='center';k.font='bold 90px Arial';
+ if(logo){k.beginPath();k.moveTo(128,15);k.lineTo(230,120);k.lineTo(26,120);k.fill();
+  k.strokeStyle='#263b23';k.lineWidth=9;k.beginPath();k.moveTo(100,60);k.lineTo(160,115);k.moveTo(165,70);k.lineTo(105,115);k.stroke();}
+ k.fillText('TOUR',128,logo?225:96);
+ const m=humanMesh(parent,new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false}),x,y,z);
+ m.rotation.y=Math.PI;m.castShadow=false;return m;
+}
+// Quadril, calça e cinto.
+hLoft(human,hPants,[[1.14,.11,.1],[1.22,.22,.135],[1.34,.205,.135],[1.42,.19,.125]],.75);
+hLoft(human,hBoot,[[1.405,.198,.133],[1.465,.198,.133]],.75);
+hRounded(human,hBuckle,0,1.435,-.14,.085,.06,.02);
+hRounded(human,hSole,0,1.435,-.152,.05,.032,.008);
+// Camisa mostarda por baixo e colete verde abotoado.
+hLoft(hTorso,hSleeve,[[1.46,.19,.12],[1.7,.22,.13],[1.92,.27,.135],[2.0,.2,.11],[2.04,.08,.07]],.75);
+hLoft(hTorso,hVest,[[1.455,.225,.148],[1.6,.215,.15],[1.76,.235,.163],[1.9,.25,.163],[1.98,.22,.13],[2.025,.11,.09]],.6);
+hFlat(hTorso,hShirt,[[-.11,2.015],[.11,2.015],[0,1.8]],-.168);
+hRounded(hTorso,hVestEdge,0,1.63,-.166,.02,.34,.012);
+for(let i=0;i<4;i++)hSphere(hTorso,hSole,0,1.77-i*.09,-.176,.016,.016,.008);
+for(let i=0;i<2;i++)hSphere(hTorso,hBuckle,0,1.93-i*.07,-.175,.01,.01,.006);
+for(const s of [-1,1]){
+ hRounded(hTorso,hVest,s*.135,1.54,-.158,.11,.12,.018);
+ hRounded(hTorso,hVestEdge,s*.135,1.605,-.162,.115,.022,.02);
+ hFlat(hTorso,hShirt,[[s*.04,2.06],[s*.16,2.0],[s*.115,1.89],[s*.035,1.97]],-.178);
+}
+// Emblema no peito esquerdo do personagem.
+hLabel(hTorso,.11,.11,-.13,1.83,-.172,true);
+hLoft(hTorso,hSkin,[[1.99,.066,.064],[2.15,.058,.06]]);
+// Cabeça: rosto fino, queixo marcado e sobrancelhas fechadas.
+const hHead=new THREE.Group();hTorso.add(hHead);hHead.position.set(0,2.23,-.005);
+hLoft(hHead,hSkin,[[-.125,.035,.03,0,-.055],[-.095,.072,.075,0,-.022],[-.04,.098,.1],[.04,.108,.11],[.11,.098,.102],[.14,.07,.075]]);
+for(const s of [-1,1]){
+ hSphere(hHead,hSkin,s*.108,.005,.01,.018,.033,.022);
+ hSphere(hHead,hWhite,s*.04,.022,-.104,.021,.009,.008);
+ hSphere(hHead,hEye,s*.04,.022,-.111,.008,.008,.004);
+ const brow=hRounded(hHead,hHair,s*.043,.045,-.11,.058,.013,.012);brow.rotation.z=s*.2;
+ // costeletas e cabelo lateral
+ hSphere(hHead,hHair,s*.098,.05,.02,.025,.07,.065);
+}
+hLoft(hHead,hSkinLight,[[-.038,.022,.02,0,-.105],[-.02,.02,.022,0,-.11],[.03,.008,.01,0,-.102]]);
+hRounded(hHead,hSkinLight,0,-.064,-.099,.048,.007,.008);
+hRounded(hHead,hHair,0,-.058,-.1,.052,.005,.007);
+hSphere(hHead,hHair,0,.045,.045,.115,.11,.085);
+for(const [x,y,r] of [[-.065,.085,.5],[-.02,.09,.65],[.03,.095,-.4],[.075,.078,-.6]]){
+ const t=hSphere(hHead,hHair,x,y,-.09,.042,.018,.022);t.rotation.z=r;}
+// Capacete vermelho de obra.
+hLoft(hHead,hHelmet,[[.095,.132,.14],[.15,.129,.137],[.21,.11,.118],[.25,.072,.078],[.265,.02,.02]]);
+hLoft(hHead,hHelmetLight,[[.085,.146,.162,0,-.008],[.108,.141,.157,0,-.008]]);
+hLoft(hHead,hHelmetLight,[[.18,.022,.13],[.268,.018,.065]]);
+for(const s of [-1,1])hRounded(hHead,hHelmetLight,s*.128,.14,0,.018,.04,.07);
+hLabel(hHead,.12,.06,0,.15,-.141);
+// Braços: manga mostarda dobrada no cotovelo, antebraço nu e mãos.
+const hArms=[],hForearms=[];
+for(const s of [-1,1]){
+ const sh=new THREE.Group();sh.position.set(s*.27,1.93,0);hTorso.add(sh);hArms.push(sh);
+ hLoft(sh,hSleeve,[[.055,.04,.05,-s*.02],[.01,.075,.082],[-.1,.075,.078,s*.022],[-.25,.064,.068,s*.04],[-.34,.067,.07,s*.047]]);
+ hLoft(sh,hSleeve,[[-.4,.074,.078,s*.052],[-.37,.082,.086,s*.05],[-.32,.072,.076,s*.046]]);
+ const el=new THREE.Group();el.position.set(s*.052,-.38,0);sh.add(el);hForearms.push(el);
+ hLoft(el,hSkin,[[0,.052,.055],[-.09,.058,.056,s*.008],[-.3,.031,.028,s*.025]]);
+ hLoft(el,hSkin,[[-.29,.03,.025,s*.025],[-.36,.047,.025,s*.03],[-.41,.042,.022,s*.031]]);
+ for(let f=0;f<4;f++)hLoft(el,hSkin,[[-.39,.011,.013,s*.03+(f-1.5)*.021],[-.5+Math.abs(f-1.5)*.01,.008,.009,s*.028+(f-1.5)*.022,-.012]]);
+ hLoft(el,hSkin,[[-.33,.017,.017,-s*.005,-.012],[-.42,.01,.011,-s*.022,-.025]]);
+}
+// Pernas: calça reta cinza-escura com vinco e botas marrons.
+const hLegs=[],hShins=[];
+for(const s of [-1,1]){
+ const th=new THREE.Group();th.position.set(s*.11,1.24,0);human.add(th);hLegs.push(th);
+ hLoft(th,hPants,[[.05,.1,.115],[-.1,.108,.112],[-.35,.085,.09,s*.025],[-.6,.072,.077,s*.045]]);
+ hRounded(th,hPantsLight,s*.025,-.33,-.096,.008,.34,.008);
+ const sn=new THREE.Group();sn.position.set(s*.045,-.6,0);th.add(sn);hShins.push(sn);
+ hLoft(sn,hPants,[[.03,.072,.077],[-.2,.07,.076,s*.02],[-.45,.073,.08,s*.045],[-.56,.08,.09,s*.052]]);
+ const bx=s*.058;
+ hLoft(sn,hBoot,[[-.7,.093,.155,bx,-.055],[-.65,.09,.145,bx,-.05],[-.6,.072,.09,bx,-.008],[-.52,.07,.078,bx,0]],.8);
+ hLoft(sn,hSole,[[-.727,.098,.163,bx,-.056],[-.695,.098,.163,bx,-.056]],.8);
+ for(let l=0;l<3;l++)hRounded(sn,hBuckle,bx,-.585-l*.022,-.105-l*.028,.07,.009,.012);
+}
+const hFeet=hShins.map((sn,i)=>{
+ const s=i?1:-1, ft=new THREE.Group();ft.position.set(s*.05,-.6,0);
+ const pecas=sn.children.filter(m=>m.material===hBoot||m.material===hSole||m.material===hBuckle);
+ sn.add(ft);
+ for(const m of pecas){m.position.x-=s*.05;m.position.y+=.6;ft.add(m);}
+ return ft;
+});
+/* variante do Hammer Strike: moreno, sem capacete, cabelo curto */
+const hPele=[],hPeleClara=[],hCapacete=[];
+human.traverse(m=>{if(m.material===hSkin)hPele.push(m);else if(m.material===hSkinLight)hPeleClara.push(m);});
+for(const m of hHead.children)if(m.material===hHelmet||m.material===hHelmetLight||(m.geometry.type==='PlaneGeometry'&&m.material.map))hCapacete.push(m);
+const hCabeloTopo=hLoft(hHead,hHair,[[.07,.109,.111,0,.018],[.13,.104,.108,0,.008],[.172,.078,.084],[.195,.02,.022]]);
+hCabeloTopo.visible=false;
+const camoCanvas=document.createElement('canvas');camoCanvas.width=camoCanvas.height=256;
+{const k=camoCanvas.getContext('2d');k.fillStyle='#66704a';k.fillRect(0,0,256,256);
+ let n=7;const R=()=>(n=(n*16807)%2147483647)/2147483647;
+ for(const cor of ['#48552f','#7d6a48','#2b301f','#a09470'])for(let i=0;i<(cor==='#a09470'?14:30);i++){
+  const x=R()*256,y=R()*256,r=8+R()*16;k.fillStyle=cor;
+  for(const dx of [-256,0,256])for(const dy of [-256,0,256])for(let j=0;j<3;j++){
+   k.beginPath();k.ellipse(x+dx+j*r*.7,y+dy+(j%2)*r*.5,r,r*.55,i,0,Math.PI*2);k.fill();}
+ }}
+const camo=new THREE.CanvasTexture(camoCanvas);camo.wrapS=camo.wrapT=THREE.RepeatWrapping;camo.colorSpace=THREE.SRGBColorSpace;
+// equipamento: porta-carregadores, alças, divisa e bolsos cargo
+const hMil=[], hBolsa=humanMat(0x3b4228), hPreto=humanMat(0x17180f);
+const equip=(pai,mat,x,y,z,sx,sy,sz)=>{const m=hRounded(pai,mat,x,y,z,sx,sy,sz);m.visible=false;hMil.push(m);return m;};
+for(const x of [-.115,0,.115]){equip(hTorso,hBolsa,x,1.56,-.18,.095,.15,.045);equip(hTorso,hPreto,x,1.625,-.206,.095,.03,.012);}
+for(const s of [-1,1]){
+ equip(hTorso,hBolsa,s*.14,1.96,-.135,.065,.15,.035);
+ equip(hLegs[s<0?0:1],hBolsa,s*.12,-.34,0,.035,.15,.11);
+}
+equip(hTorso,hPreto,.11,1.84,-.175,.085,.055,.012);
+// cores: [material, cor militar, camuflado]
+const hFarda=[[hSleeve,0xffffff,true],[hPants,0xffffff,true],[hPantsLight,0xe0e0e0,true],[hShirt,0x555c3a],
+ [hVest,0x30361f],[hVestEdge,0x454c30],[hBoot,0x1c1a15],[hBootLight,0x27241d],[hBuckle,0x222318]]
+ .map(([mat,cor,cam])=>{const meshes=[];human.traverse(m=>{if(m.material===mat)meshes.push(m);});
+  return {meshes,cor,cam,antes:mat.color.getHex()};});
+const hEmblema=hTorso.children.filter(m=>m.isMesh&&(m.geometry.type==='PlaneGeometry'||m.geometry.type==='ShapeGeometry')); // emblema, decote e gola do civil
+function setHumanLook(moreno){
+ for(const f of hFarda)for(const m of f.meshes){
+  m.material.color.setHex(moreno?f.cor:f.antes);
+  if(f.cam){m.material.map=moreno?camo:null;m.material.needsUpdate=true;}
+ }
+ for(const m of hMil)m.visible=moreno;
+ for(const m of hEmblema)m.visible=!moreno;
+ for(const m of hPele)m.material.color.setHex(moreno?0x80492c:0xc58560);
+ for(const m of hPeleClara)m.material.color.setHex(moreno?0x8e5535:0xcf906b);
+ for(const m of hCapacete)m.visible=!moreno;
+ hCabeloTopo.visible=moreno;
 }
 human.scale.setScalar(1.08);
-
+let humanAnimTime=0;
 /* ALTURA BASE: sola dos pés exatamente sobre o chão */
 const ROBOT_SCALE = 0.61;
 const ROBOT_FOOT_OFFSET = 1.28;
@@ -1623,7 +1746,7 @@ function setCharacter(id){
   if(!CHAR_PALETTES[id])id="martelo";
   selectedChar=id;
   mode=MODE.ROBOT;robot.visible=true;human.visible=false;
-  if(typeof armorHintEl!=="undefined"&&armorHintEl)armorHintEl.classList.toggle("visible",gameStarted&&id==="celeste");
+  if(typeof armorHintEl!=="undefined"&&armorHintEl){armorHintEl.classList.toggle("visible",gameStarted&&(id==="celeste"||id==="martelo"));armorHintEl.innerHTML='PRESSIONE <b>H</b> PARA SAIR DA ARMADURA';}
   const pal=CHAR_PALETTES[id];
   for(const k in pal){if(PAL[k])PAL[k].color.setHex(pal[k]);}
   for(const o of CHAR_B_ONLY)o.visible=id==="celeste";
@@ -2533,6 +2656,8 @@ function animBossR15(npc,dt,moved,distance,pos){
     const k=(npc.stagger>0?1:npc.pain)*(npc.def.boss?.5:1);
     t.waistX+=.3*k;t.neckX+=.4*k;t.lArm-=.6*k;t.hipY-=.12*k;t.waistZ=Math.sin(npc.walkT*3)*.08*k;
   }
+  if(npc.cannon&&!npc.gesto)npc.cannon.rotation.y=0;
+  if(npc.gesto){npc.gesto(t);rate=16;}                          // linguagem corporal das cutscenes
   const k=1-Math.exp(-rate*dt);
   for(const key of POSE_KEYS)p[key]+=(t[key]-p[key])*k;
   applyBossPose(npc,p);
@@ -3437,7 +3562,7 @@ function completeMission(){
   missionComplete=true;
   missionActive=false;
   cityPanic=false;
-  if(selectedChar==="celeste")armorHintEl.classList.add("visible");
+  if(podeSairDaArmadura())armorHintEl.classList.add("visible");
   missionStage="exploration";
   missionWave=0;
   Sound.setTheme("normal");
@@ -3693,19 +3818,84 @@ function applyRescueType(t){
   fireLight.color.setHex(t.heat?0xff4a16:0xffb866);
   fireGround.material.color.setHex(t.heat?0xff4518:0xb59a6a);
 }
+/* ---------- NPCs no mesmo estilo dos humanos do jogador ---------- */
+const civMats=new Map(), civGeos=new Map();
+function civCor(c){if(!civMats.has(c))civMats.set(c,toonMat({color:c,roughness:.85}));return civMats.get(c);}
+function civLoft(rings){   // anéis [y, raioX, raioZ, z] de baixo para cima
+  const key=JSON.stringify(rings);
+  if(!civGeos.has(key)){
+    const g=new THREE.LatheGeometry([[0,rings[0][0]],...rings.map(r=>[1,r[0]]),[0,rings[rings.length-1][0]]].map(a=>new THREE.Vector2(a[0],a[1])),10);
+    const p=g.attributes.position,n=rings.length+2;
+    for(let i=0;i<p.count;i++){const k=Math.min(rings.length-1,Math.max(0,(i%n)-1)),r=rings[k];p.setXYZ(i,p.getX(i)*r[1],p.getY(i),p.getZ(i)*r[2]+(r[3]||0));}
+    g.computeVertexNormals();civGeos.set(key,g);
+  }
+  return civGeos.get(key);
+}
+/* junta as peças de um mesmo material numa única malha (menos chamadas de desenho) */
+function civJuntar(pai,pecas,sombra){
+  const porMat=new Map();
+  for(const [geo,mat,x=0,y=0,z=0] of pecas){
+    if(!porMat.has(mat))porMat.set(mat,{p:[],n:[],ix:[]});
+    const d=porMat.get(mat),o=d.p.length/3,P=geo.attributes.position,N=geo.attributes.normal;
+    for(let i=0;i<P.count;i++){d.p.push(P.getX(i)+x,P.getY(i)+y,P.getZ(i)+z);d.n.push(N.getX(i),N.getY(i),N.getZ(i));}
+    if(geo.index)for(const i of geo.index.array)d.ix.push(o+i);else for(let i=0;i<P.count;i++)d.ix.push(o+i);
+  }
+  for(const [mat,d] of porMat){
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(d.p,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(d.n,3));
+    g.setAttribute('uv',new THREE.Float32BufferAttribute(new Float32Array(d.p.length/3*2),2));g.setIndex(d.ix);
+    const m=new THREE.Mesh(g,mat);m.castShadow=!!sombra;pai.add(m);
+  }
+}
+/* junta que dobra sozinha conforme o balanço da perna */
+function civJoelho(perna,joelho){
+  perna.updateMatrix=function(){joelho.rotation.x=Math.max(0,this.rotation.x)*1.3+Math.abs(this.rotation.x)*.15;THREE.Object3D.prototype.updateMatrix.call(this);};
+}
+/* personagem olhando para +Z; devolve pernas e braços para a animação existente */
+function civHumano(g,{pele,camisa,calca,cabelo,colete,penteado=0,capacete}){
+  const escuro=civCor(0x241b18),bota=civCor(0x4a2e20),sola=civCor(0x201b19),gola=civCor(0xd8c7a0),bola=(x,y,z)=>{
+    const k='b'+[x,y,z];if(!civGeos.has(k))civGeos.set(k,new THREE.SphereGeometry(1,8,6).scale(x,y,z));return civGeos.get(k);};
+  const c=[[civLoft([[.92,.12,.11],[1,.21,.14],[1.16,.19,.13]]),calca],
+    [civLoft([[1.13,.195,.135],[1.19,.195,.135]]),sola],
+    [civLoft([[1.18,.19,.125],[1.42,.22,.14],[1.62,.27,.14],[1.7,.2,.11],[1.73,.07,.07]]),camisa],
+    [civLoft([[1.7,.062,.062],[1.84,.056,.058]]),pele],
+    [civLoft([[1.79,.035,.03,.055],[1.82,.07,.075,.02],[1.88,.098,.1],[1.96,.108,.11],[2.03,.098,.1],[2.08,.04,.045]]),pele]];
+  if(colete){
+    c.push([civLoft([[1.175,.21,.148],[1.35,.215,.152],[1.55,.255,.163],[1.66,.22,.135],[1.715,.1,.09]]),colete]);
+    for(const s of [-1,1])c.push([bola(.05,.075,.012),gola,s*.05,1.67,.15]);
+  }
+  for(const s of [-1,1]){
+    c.push([bola(.016,.012,.008),escuro,s*.04,1.95,.108],[bola(.032,.007,.008),cabelo,s*.043,1.978,.106],[bola(.018,.032,.022),pele,s*.108,1.93,0]);
+  }
+  c.push([bola(.02,.032,.022),pele,0,1.915,.11],[bola(.028,.005,.008),escuro,0,1.865,.098]);
+  if(capacete){
+    c.push([civLoft([[2,.138,.146],[2.07,.128,.136],[2.14,.085,.09],[2.17,.02,.02]]),capacete],[civLoft([[1.99,.155,.172,.012],[2.015,.15,.166,.012]]),capacete]);
+  }else{
+    c.push([civLoft([[1.98,.11,.108,-.016],[2.05,.108,.108,-.008],[2.1,.075,.08],[2.125,.02,.02]]),cabelo]);
+    if(penteado===1)c.push([civLoft([[1.72,.09,.04,-.09],[1.86,.13,.065,-.08],[2,.115,.08,-.045]]),cabelo]);
+  }
+  civJuntar(g,c,true);
+  const legs=[],arms=[];
+  for(const s of [-1,1]){
+    const leg=new THREE.Group();leg.position.set(s*.11,1.02,0);g.add(leg);legs.push(leg);
+    civJuntar(leg,[[civLoft([[-.5,.072,.077],[-.3,.085,.09],[0,.103,.11],[.05,.09,.1]]),calca]],true);
+    const sn=new THREE.Group();sn.position.y=-.49;leg.add(sn);civJoelho(leg,sn);
+    civJuntar(sn,[[civLoft([[-.4,.07,.078],[-.15,.068,.073],[.02,.072,.077]]),calca],
+      [civLoft([[-.5,.085,.14,.045],[-.45,.082,.13,.04],[-.4,.072,.085,.005],[-.34,.072,.08]]),bota],
+      [civLoft([[-.53,.09,.148,.045],[-.5,.09,.148,.045]]),sola]],true);
+    const arm=new THREE.Group();arm.position.set(s*.29,1.62,0);g.add(arm);arms.push(arm);
+    civJuntar(arm,[[civLoft([[-.34,.062,.066],[-.32,.075,.079],[-.27,.064,.068],[-.05,.075,.078],[.05,.045,.055]]),camisa],
+      [civLoft([[-.61,.032,.03],[-.42,.055,.055],[-.32,.052,.055]]),pele,s*.012,0,0],
+      [civLoft([[-.76,.02,.016],[-.68,.045,.025],[-.6,.03,.025]]),pele,s*.014,0,0]]);
+  }
+  return {legs,arms};
+}
+
 function makeCivilian(index){
   const g=new THREE.Group();
   const skin=civilianSkins[index%civilianSkins.length],shirt=civilianShirts[index%civilianShirts.length];
-  const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.38,.72,4,7),shirt);torso.position.y=1.45;g.add(torso);
-  const head=new THREE.Mesh(new THREE.SphereGeometry(.32,10,8),skin);head.position.y=2.18;g.add(head);
-  const hair=new THREE.Mesh(new THREE.SphereGeometry(.33,9,7),civilianHair);hair.scale.set(1,.48,1);hair.position.set(0,2.37,0);g.add(hair);
-  const legs=[],arms=[];
-  for(const side of [-1,1]){
-    const leg=new THREE.Group();leg.position.set(side*.17,.84,0);
-    const lm=new THREE.Mesh(new THREE.CylinderGeometry(.13,.16,.84,7),civilianPants);lm.position.y=-.4;leg.add(lm);g.add(leg);legs.push(leg);
-    const arm=new THREE.Group();arm.position.set(side*.5,1.85,0);
-    const am=new THREE.Mesh(new THREE.CylinderGeometry(.11,.13,.74,7),skin);am.position.y=-.34;arm.add(am);g.add(arm);arms.push(arm);
-  }
+  const {legs,arms}=civHumano(g,{pele:skin,camisa:shirt,calca:civilianPants,cabelo:civilianHair,
+    colete:index%2?civCor(0x263b23):null,penteado:index%3===1?1:0});
   /* marcador "!" que pisca sobre o civil: fica fácil achar quem precisa de ajuda */
   const mark=new THREE.Group();
   const bar=new THREE.Mesh(new THREE.BoxGeometry(.22,.7,.22),civilianMark);bar.position.y=.45;mark.add(bar);
@@ -4157,28 +4347,10 @@ const pick=a=>a[Math.floor(Math.random()*a.length)];
 function buildPedModel(){
   const g=new THREE.Group();
   const shirt=pedMat(pick(PED_SHIRTS)),pants=pedMat(pick(PED_PANTS),1),skin=pedMat(pick(PED_SKIN),.92),hairC=pedMat(pick(PED_HAIR),1);
-  const torso=new THREE.Mesh(pedGeo.torso,shirt);torso.position.y=1.2;g.add(torso);
-  const head=new THREE.Mesh(pedGeo.head,skin);head.position.y=1.92;g.add(head);
   const hs=Math.random();
-  if(hs<.45){const h=new THREE.Mesh(pedGeo.hair,hairC);h.scale.set(1,.5,1);h.position.set(0,2.04,-.015);g.add(h);}
-  else if(hs<.7){
-    const h=new THREE.Mesh(pedGeo.hair,hairC);h.scale.set(1.02,.85,1.05);h.position.set(0,2.0,-.03);g.add(h);
-    carPart(g,.36,.55,.12,hairC,0,1.8,-.17);
-  }else if(hs<.85){
-    const cap=pedMat(pick(PED_SHIRTS));
-    const top=new THREE.Mesh(pedGeo.hatTop,cap);top.position.set(0,2.1,0);g.add(top);
-    const brim=new THREE.Mesh(pedGeo.hatBrim,cap);brim.position.set(0,2.03,0);g.add(brim);
-  }
-  const legs=[],arms=[];
-  for(const s of [-1,1]){
-    const leg=new THREE.Group();leg.position.set(s*.12,.82,0);
-    const lm=new THREE.Mesh(pedGeo.leg,pants);lm.position.y=-.4;leg.add(lm);
-    carPart(leg,.2,.1,.34,pedMat(0x22252b,1),0,-.78,.06);
-    g.add(leg);legs.push(leg);
-    const arm=new THREE.Group();arm.position.set(s*.33,1.58,0);
-    const am=new THREE.Mesh(pedGeo.arm,s>0&&Math.random()<.3?shirt:skin);am.position.y=-.3;arm.add(am);
-    g.add(arm);arms.push(arm);
-  }
+  const {legs,arms}=civHumano(g,{pele:skin,camisa:shirt,calca:pants,cabelo:hairC,
+    colete:Math.random()<.4?civCor(pick([0x263b23,0x3a3028,0x223047,0x4a2424])):null,
+    penteado:hs>.55&&hs<.82?1:0,capacete:hs>=.82?civCor(pick([0xa82a1c,0xd9a11c,0x2b5f9e])):null});
   const acc=Math.random();
   if(acc<.28)carPart(g,.4,.5,.2,pedMat(pick(PED_SHIRTS),.8),0,1.25,-.27);            // mochila
   else if(acc<.42)carPart(g,.14,.36,.42,pedMat(0x5a3a22,.8),.36,.95,0);               // bolsa lateral
@@ -5191,29 +5363,83 @@ const SPAWN_DROP_HEIGHT=7;
 player.visible=false;
 
 const armorHintEl=document.getElementById("armorToggleHint");
+const podeSairDaArmadura=(id=selectedChar)=>id==="celeste"||id==="martelo";
 function toggleGladiatorArmor(){
-  if(!gameStarted||paused||isPlayerDown||Cine.active||selectedChar!=="celeste"||missionActive)return;
+  if(!gameStarted||paused||isPlayerDown||Cine.active||!podeSairDaArmadura()||missionActive||armorAnim)return;
   const leaving=mode===MODE.ROBOT;
   if(leaving&&flying)return;
   mode=leaving?MODE.HUMAN:MODE.ROBOT;
-  robot.visible=!leaving;
-  human.visible=leaving;
   if(leaving){
+    setHumanLook(selectedChar==="martelo");
     flying=false;shieldUp=false;aimHeld=false;fireHeld=false;wantFire=false;
     inventoryCombatMode="fists";setBlades(false);
     if(typeof gunPivot!=="undefined")gunPivot.visible=false;
     if(typeof gunHolster!=="undefined")gunHolster.visible=false;
     if(typeof shoulderCannon!=="undefined")shoulderCannon.visible=false;
     robotSpeed=0;robotVel.set(0,0,0);
-    showLevelBanner("MODO HUMANO","Você saiu da armadura do Gladiador.");
+    showLevelBanner("MODO HUMANO",`Você saiu da armadura do ${isHammer()?"Hammer Strike":"Gladiador"}.`);
     armorHintEl.innerHTML='PRESSIONE <b>H</b> PARA VESTIR A ARMADURA';
   }else{
     resetRobotTransformPose();
     robotVel.set(0,0,0);robotSpeed=0;
-    showLevelBanner("GLADIADOR","Armadura equipada.");
+    showLevelBanner(isHammer()?"HAMMER STRIKE":"GLADIADOR","Armadura equipada.");
     armorHintEl.innerHTML='PRESSIONE <b>H</b> PARA SAIR DA ARMADURA';
   }
   updateCombatHUD();
+  startArmorAnim(leaving);
+}
+
+/* ---------- transformação: a armadura se desmonta / se monta peça por peça ---------- */
+let armorAnim=null;
+function startArmorAnim(leaving){
+  const cor=isHammer()?0xffa22a:0x55dfff;
+  robot.visible=true;human.visible=!leaving;
+  player.updateMatrixWorld(true);
+  const centro=player.getWorldPosition(new THREE.Vector3());centro.y+=1.6;
+  const pecas=[];
+  robot.traverse(m=>{
+    if(!m.isMesh)return;
+    if(!m.geometry.boundingBox)m.geometry.computeBoundingBox();
+    const w=m.geometry.boundingBox.getCenter(new THREE.Vector3()).applyMatrix4(m.matrixWorld);
+    const dir=w.clone().sub(centro);dir.y*=.35;
+    dir.x+=(Math.random()-.5)*.6;dir.z+=(Math.random()-.5)*.6;
+    dir.normalize().multiplyScalar(1.6+Math.random()*1.4);dir.y+=Math.random()*.8;
+    const off=m.parent.worldToLocal(w.clone().add(dir)).sub(m.parent.worldToLocal(w.clone()));
+    const h=THREE.MathUtils.clamp((w.y-centro.y+1.8)/3.6,0,1);   // 0 = pés, 1 = cabeça
+    pecas.push({m,base:m.position.clone(),vis:m.visible,off,atraso:(leaving?1-h:h)*.5});
+  });
+  const fx=new THREE.Group();player.add(fx);
+  const mat=new THREE.MeshBasicMaterial({color:cor,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
+  const aneis=[1.15,.9].map(r=>{const a=new THREE.Mesh(new THREE.TorusGeometry(r,.045,8,48),mat);a.rotation.x=Math.PI/2;fx.add(a);return a;});
+  const luz=new THREE.PointLight(cor,0,12);luz.position.y=1.6;fx.add(luz);
+  const A=armorAnim={t:0,dur:1.4,antes:performance.now(),modo:mode};
+  const fim=()=>{
+    for(const q of pecas){q.m.position.copy(q.base);q.m.visible=q.vis;}
+    player.remove(fx);mat.dispose();aneis.forEach(a=>a.geometry.dispose());
+    robot.visible=mode===MODE.ROBOT;human.visible=mode===MODE.HUMAN;
+    armorAnim=null;
+  };
+  const passo=agora=>{
+    if(!paused)A.t+=Math.min(.05,Math.max(0,(agora-A.antes)/1000));
+    A.antes=agora;
+    const k=A.t/A.dur;
+    if(k>=1||mode!==A.modo){fim();return;}
+    for(const q of pecas){
+      let u=THREE.MathUtils.clamp((k-q.atraso*.8)/.55,0,1);
+      u=u*u*(3-2*u);
+      const fora=leaving?u:1-u;          // 0 = no corpo, 1 = longe
+      q.m.position.copy(q.base).addScaledVector(q.off,fora);
+      q.m.visible=q.vis&&fora<.96;
+    }
+    human.visible=leaving?k>.25:k<.7;
+    const y=(leaving?1-k:k)*3.4;
+    aneis[0].position.y=y;aneis[1].position.y=3.4-y;
+    aneis.forEach((a,i)=>a.scale.setScalar(1+Math.sin(A.t*14+i*2)*.07));
+    mat.opacity=Math.sin(k*Math.PI);
+    luz.intensity=Math.sin(k*Math.PI)*30;
+    requestAnimationFrame(passo);
+  };
+  passo(A.antes);
 }
 
 addEventListener("keydown",e=>{
@@ -5239,7 +5465,7 @@ addEventListener("keydown",e=>{
   }
   if(!gameStarted)return;
   if(Cine.active){Cine.key(k);return;}
-  if(k==="h"&&!e.repeat&&selectedChar==="celeste"&&!missionActive){toggleGladiatorArmor();return;}
+  if(k==="h"&&!e.repeat&&podeSairDaArmadura()&&!missionActive){toggleGladiatorArmor();return;}
   if(isPlayerDown)return;
   if(k==="-"||k==="_")setSens(camSens/1.15);
   if(k==="="||k==="+")setSens(camSens*1.15);
@@ -5248,7 +5474,7 @@ addEventListener("keydown",e=>{
   if(k==="r"&&!e.repeat)startReload();
   if(k==="q"&&!e.repeat)dash();
   if(mode===MODE.HUMAN){
-    if(["v","g","t","r","q","e"," "].includes(k)){e.preventDefault();return;}
+    if(["v","g","t","r","q","e"].includes(k)){e.preventDefault();return;}
   }
   if(selectedChar==="celeste"||selectedChar==="martelo"){
     if(k==="v"&&!e.repeat)toggleFlight();
@@ -5284,7 +5510,7 @@ function clampPlayer(){
 }
 
 function jumpRobot(){
-  if(mode!==MODE.ROBOT||robotJumping||spawning||flying)return;
+  if((mode!==MODE.ROBOT&&mode!==MODE.HUMAN)||robotJumping||spawning||flying)return;
   robotJumping=true;
   robotVerticalVelocity=ROBOT_JUMP_FORCE;
   landTimer=0;
@@ -5469,14 +5695,83 @@ function updateRobot(dt){
   clampPlayer();
   if(humanMode){
     human.position.y=robot.position.y-ROBOT_GROUND_Y;
-    const gait=Math.min(1,sp/3.5);
-    const swing=Math.sin(walkTime*1.6)*.55*gait;
-    if(gait>.18)triggerFootstep(Math.sin(walkTime*1.6),false);
-    else lastFootPhase=0;
-    hLegs[0].rotation.x=swing;hLegs[1].rotation.x=-swing;
-    hArms[0].rotation.x=-swing*.72;hArms[1].rotation.x=swing*.72;
-    hTorso.position.y=Math.abs(Math.sin(walkTime*3.2))*.025*gait;
-    hHead.rotation.y=Math.sin(camT*.7)*.025;
+    /* sola fica 0,094 abaixo da origem; no nível do chão o asfalto ainda está 0,074 acima de zero */
+    human.position.y+=.094+.074*THREE.MathUtils.clamp(1-human.position.y/.2,0,1);
+    humanAnimTime+=dt;
+    const C=THREE.MathUtils.clamp, L=THREE.MathUtils.lerp;
+    const walkMax=ROBOT_WALK_MS*.58, runMax=ROBOT_RUN_MS*.58;
+    const k=1-Math.exp(-10*dt), u=human.userData;
+    u.gait=L(u.gait||0,C(sp/(walkMax*.6),0,1),k);
+    u.run=L(u.run||0,C((sp-walkMax)/Math.max(.01,runMax-walkMax),0,1),k);
+    if(u.air&&!robotJumping)u.land=.28;
+    u.air=robotJumping;
+    u.land=Math.max(0,(u.land||0)-dt);
+    const g=u.gait, r=u.run;
+    const passada=L(.85,1.15,r), apoio=L(.6,.36,r);   // alcance do pé e fração do ciclo no chão
+    if(sp>.1&&!robotJumping)u.cyc=((u.cyc||0)+dt*C(sp/1.08*apoio/passada,.8,2.6))%1;
+    const cyc=u.cyc||0, phase=cyc*Math.PI*2;
+    const br=Math.sin(humanAnimTime*1.9), still=1-g;
+    if(g>.18&&!robotJumping)triggerFootstep(Math.sin(phase),false);else lastFootPhase=0;
+    const P={leg:[0,0],knee:[0,0],arm:[0,0],elbow:[0,0],out:[0,0],lean:0,roll:0,twist:0,lift:0,foot:[0,0]};
+    if(robotJumping){
+      const up=C(robotVerticalVelocity/ROBOT_JUMP_FORCE*.5+.5,0,1);
+      P.leg=[L(.35,1.05,up),L(.1,-.25,up)];
+      P.knee=[L(-.35,-1.45,up),L(-.25,-.7,up)];
+      P.arm=[L(.5,-.5,up),L(.5,1.7,up)];
+      P.elbow=[L(.4,.9,up),L(.4,.8,up)];
+      P.out=[L(.75,.2,up),L(.75,.2,up)];
+      P.lean=L(.04,.16,up);
+    }else{
+      const queda=L(.05+.028*Math.cos(phase*2),.11-.05*Math.cos(phase*2-2.3),r)*g;
+      for(let i=0;i<2;i++){
+        const c=(cyc+i*.5)%1;
+        let f,alt=0,pitch=0;            // posição do pé: frente, altura e inclinação
+        if(c<apoio){                    // apoio: pé no chão indo para trás
+          const q=c/apoio;
+          f=passada*(.5-q);
+          pitch=q<.2?.3*(1-q/.2):q>.7?-.45*(q-.7)/.3:0;
+          alt=q>.7?.07*(q-.7)/.3:0;
+        }else{                          // balanço: pé levanta e vai para a frente
+          const q=(c-apoio)/(1-apoio), e=q*q*(3-2*q);
+          f=passada*(e-.5);
+          alt=.07*(1-q)+Math.sin(q*Math.PI)*L(.17,.48,r);
+          pitch=L(-.45,.3,e);
+        }
+        f*=g;alt*=g;pitch*=g;
+        /* cinemática inversa: quadril e joelho calculados a partir do pé */
+        const A=.6,B=.6, h=-(1.2-queda)+alt, D=C(Math.hypot(f,h),.25,A+B-.001);
+        P.leg[i]=Math.atan2(f,-h)+Math.acos(C((A*A+D*D-B*B)/(2*A*D),-1,1));
+        P.knee[i]=-(Math.PI-Math.acos(C((A*A+B*B-D*D)/(2*A*B),-1,1)));
+        P.foot[i]=pitch-P.leg[i]-P.knee[i];
+        const s=Math.cos((cyc+i*.5)*Math.PI*2);   // braço oposto à perna
+        P.arm[i]=-s*L(.6,1.05,r)*g+br*.025*still;
+        P.elbow[i]=.14+g*(.12+Math.max(0,-s)*.3)+r*g*1.1;
+        P.out[i]=.07+br*.018*still+r*.05;
+      }
+      P.lean=(.05+r*.17)*g;
+      P.roll=Math.sin(phase)*.03*g+Math.sin(humanAnimTime*.6)*.012*still;
+      P.twist=Math.cos(phase)*L(.12,.2,r)*g;
+      P.lift=-queda*1.08;
+      if(u.land>0){
+        const q=Math.sin((u.land/.28)*Math.PI);
+        for(let i=0;i<2;i++){P.leg[i]+=.55*q;P.knee[i]-=1.1*q;P.arm[i]+=.35*q;P.out[i]+=.2*q;}
+        P.lean+=.22*q;P.lift-=1.3*(1-Math.cos(.55*q))*1.08;
+      }
+    }
+    for(let i=0;i<2;i++){
+      const side=i?1:-1;
+      hLegs[i].rotation.x=P.leg[i];hShins[i].rotation.x=P.knee[i];hFeet[i].rotation.x=P.foot[i];
+      hArms[i].rotation.x=P.arm[i];hArms[i].rotation.z=side*P.out[i];
+      hForearms[i].rotation.x=P.elbow[i];
+    }
+    /* inclina o tronco girando na altura do quadril (sem soltar da cintura) */
+    const rx=-P.lean, rz=P.roll, H=1.3;
+    hTorso.rotation.set(rx,P.twist,rz);
+    hTorso.position.set(H*Math.sin(rz),H*(2-Math.cos(rx)-Math.cos(rz))+br*.006*still,-H*Math.sin(rx));
+    hTorso.scale.z=1+br*.012*still;
+    human.position.y+=P.lift;
+    hHead.rotation.y=Math.sin(humanAnimTime*.45)*.28*still-P.twist*.8;
+    hHead.rotation.x=P.lean*.6+br*.012*still;
   }else animateRobot(dt,sp);
   if(dashTime>0&&!humanMode){                                   // pose de esquiva: corpo baixo, inclinado, pernas abertas
     const q=Math.sin((1-dashTime/.2)*Math.PI);
@@ -5929,7 +6224,17 @@ const Cine=(()=>{
     for(const n of npcs){
       if(!n.r15||!n.group.visible)continue;
       const pos=n.group.position,d=Math.hypot(player.position.x-pos.x,player.position.z-pos.z);
-      animBossR15(n,w,n._cineMoved||0,d,pos);n._cineMoved=0;
+      /* velocidade real do deslocamento na cena: se andou, as pernas andam */
+      const passo=n._cx===undefined?0:Math.hypot(pos.x-n._cx,pos.z-n._cz);
+      const vel=w>0&&passo<3?passo/w:0;n._cx=pos.x;n._cz=pos.z;
+      const fala=spk===n.def.name;
+      n.gesto=q=>{
+        const fase=tt+npcs.indexOf(n)*2.3;
+        if(n.type!=="boss1"){gestoChefe(q,fase,vel>.3,fala,fala&&yell,talking);return;}
+        gestoChefe(q,fase*1.35,vel>.3,fala,fala&&yell,talking);
+        soltarMagnar(n,q,tt,vel>.3,fala?talking:0);
+      };
+      animBossR15(n,w,vel,d,pos);n.gesto=null;n._cineMoved=0;
       if(spk===n.def.name){                          // chefe fala: aceno de cabeça, peito estufado e olhos pulsando
         n.head.rotation.x+=Math.sin(tt*8)*.09*talking-.12*yell;
         n.torso.rotation.x-=(.08+.18*yell)*talking;
@@ -5937,9 +6242,58 @@ const Cine=(()=>{
       }else if(n.eyes)for(const e of n.eyes)e.scale.setScalar(1);
     }
   }
+  /* expressão corporal: somada à pose; a suavização do chefe faz a transição entre os gestos */
+  function gestoChefe(q,tt,andando,fala,grito,voz){
+    const s=Math.sin,pulso=s(tt*7)*voz;
+    if(andando){                       // caminhada ameaçadora: peito aberto, encarando
+      q.lArmZ-=.22;q.rArmZ+=.22;q.lElbow+=.35;q.rElbow+=.35;q.neckX-=.1;q.neckY+=s(tt*1.3)*.2;
+      return;
+    }
+    if(grito){                         // grito: braços abertos, peito para fora, cabeça para trás
+      q.lArm=q.rArm=1+s(tt*22)*.08;q.lArmZ=-1;q.rArmZ=1;q.lElbow=q.rElbow=.7;
+      q.waistX=.24;q.neckX=.35;q.hipY-=.1;q.lKnee-=.25;q.rKnee-=.25;q.lHip+=.14;q.rHip+=.14;
+      return;
+    }
+    const g=Math.floor(tt/1.5)%4;
+    if(fala){
+      if(g===0){q.rArm=1.55+pulso*.08;q.rElbow=.1;q.waistY=.18;q.waistX=-.14;q.lArm=-.2;q.lElbow=.5;}      // aponta para o herói
+      else if(g===1){q.lArm=q.rArm=.75+pulso*.2;q.lArmZ=-.65;q.rArmZ=.65;q.lElbow=q.rElbow=.9;q.neckX=.12;} // abre os braços, desafiando
+      else if(g===2){q.rArm=1.35+pulso*.25;q.rElbow=1.9;q.lArm=.15;q.neckX=-.15;q.waistY=-.15;}             // punho erguido
+      else{q.lArm=q.rArm=-.25;q.lElbow=q.rElbow=.55;q.waistX=-.28+pulso*.05;q.neckX=.2;q.neckY=s(tt*2)*.2;} // inclina e encara
+    }else{
+      if(g===0){q.lArm=q.rArm=.9;q.lElbow=q.rElbow=1.5+s(tt*9)*.25;q.lArmZ=.12;q.rArmZ=-.12;q.neckX=-.12;}  // soca a palma
+      else if(g===1){q.neckY=s(tt*3)*.55;q.waistY=s(tt*1.5)*.22;q.lArmZ=-.3;q.rArmZ=.3;q.lElbow=q.rElbow=.5;} // olha ao redor
+      else if(g===2){q.lArm=q.rArm=.3;q.lArmZ=-.8;q.rArmZ=.8;q.lElbow=q.rElbow=2;q.waistX=.12;q.neckX=.15;}   // exibe força
+      else{q.lArm=.9;q.lElbow=1.4;q.rArm=-.35;q.rElbow=1.2;q.waistY=.28;q.waistX=-.2;q.hipY-=.14;q.lHip+=.35;q.lKnee-=.5;q.rKnee-=.3;} // posição de luta
+    }
+  }
+  /* MAGNAR é pesado e de braços curtos: nunca para, joga o peso do corpo e exagera os gestos */
+  function soltarMagnar(n,q,tt,andando,voz){
+    const s=Math.sin,a=andando?.6:1;
+    q.waistY+=s(tt*2.3)*.3*a;q.waistZ+=s(tt*1.7)*.14*a;q.waistX+=s(tt*3.4)*(.08+.1*voz);
+    q.hipTwist+=s(tt*1.7+1)*.14*a;q.hipY+=Math.abs(s(tt*3.4))*.14-.09;
+    q.neckY+=s(tt*2.9)*.32;q.neckX+=s(tt*4.6)*(.07+.16*voz);
+    q.lArm+=s(tt*4.2)*(.28+.3*voz);q.rArm+=s(tt*4.2+2.4)*(.28+.3*voz);
+    q.lArmZ-=.2+Math.abs(s(tt*2.3))*.25;q.rArmZ+=.2+Math.abs(s(tt*2.3+1.5))*.25;
+    q.lElbow+=.3+s(tt*5)*.35;q.rElbow+=.3+s(tt*5+1.8)*.35;
+    q.lKnee-=Math.max(0,s(tt*1.7))*.3*a;q.rKnee-=Math.max(0,-s(tt*1.7))*.3*a;
+    if(n.cannon){n.cannon.rotation.y=s(tt*2)*.35;n.cannon.rotation.x=.5+s(tt*3.1)*.22;}
+  }
+  /* chefes nas cutscenes nunca passam por dentro dos prédios */
+  const raioChefe=n=>2.2*n.size;
+  const livre=(x,z,r)=>Math.abs(x)<200&&Math.abs(z)<200&&!solids.some(b=>b.top>2.5&&x>b.x0-r&&x<b.x1+r&&z>b.z0-r&&z<b.z1+r);
+  function pontoLivre(cx,cz,dist,angulo,r){   // lugar livre, com caminho reto e desimpedido até (cx,cz)
+    for(const f of [1,.8,.62,.46,.32])for(let i=0;i<24;i++){
+      const a=angulo+(i%2?1:-1)*Math.ceil(i/2)*Math.PI/12,d=dist*f,x=cx+Math.sin(a)*d,z=cz+Math.cos(a)*d;
+      let ok=true;
+      for(let s=d;s>6&&ok;s-=1.5)ok=livre(cx+Math.sin(a)*s,cz+Math.cos(a)*s,r);
+      if(ok&&livre(x,z,r))return{x,z};
+    }
+    const q=V(cx,0,cz);pushOut(q,0,0,r,2);return{x:q.x,z:q.z};
+  }
   const stride=(n,maxD,spd)=>w=>{                   // o chefe caminha em direção ao herói
     const g=n.group,p=g.position,dx=player.position.x-p.x,dz=player.position.z-p.z,d=Math.hypot(dx,dz)||1;
-    if(d>maxD){const st=Math.min(spd*w,d-maxD);p.x+=dx/d*st;p.z+=dz/d*st;n._cineMoved=w>0?st/w:0;}
+    if(d>maxD){const st=Math.min(spd*w,d-maxD);p.x+=dx/d*st;p.z+=dz/d*st;pushOut(p,0,0,raioChefe(n),2);n._cineMoved=w>0?st/w:0;}
     n.dir=g.rotation.y=lookAtYaw(g,player.position.x,player.position.z);
   };
 
@@ -5976,6 +6330,8 @@ const Cine=(()=>{
   /* ---- 2) ENTRADA DO CHEFE: queda, pouso, diálogo e título ---- */
   function bossIntro(n){
     const T=LINES[n.type],col=hex(n.def.ui||n.def.accent),sz=n.size,g=n.group,gp=g.position,baseY=gp.y;
+    {const px=player.position.x,pz=player.position.z,ax=gp.x-px,az=gp.z-pz;
+     const q=pontoLivre(px,pz,Math.min(45,Math.max(20,Math.hypot(ax,az))),Math.atan2(ax,az),raioChefe(n));gp.x=q.x;gp.z=q.z;}
     const dx=player.position.x-gp.x,dz=player.position.z-gp.z,d=Math.hypot(dx,dz)||1,ux=dx/d,uz=dz/d;
     const c0=V(gp.x+ux*46-uz*14,26,gp.z+uz*46+ux*14),c1=V(gp.x+ux*26-uz*9,4,gp.z+uz*26+ux*9);
     levelBannerEl.classList.remove("show");
@@ -6042,6 +6398,8 @@ const Cine=(()=>{
     ];
     for(const a of specs){
       const n=createNPC(a.x,a.z,0,a.type);
+      const q=pontoLivre(px,pz,Math.hypot(a.x-px,a.z-pz),Math.atan2(a.x-px,a.z-pz),raioChefe(n));
+      a.x=q.x;a.z=q.z;n.group.position.x=q.x;n.group.position.z=q.z;
       n.group.visible=true;
       n.group.rotation.y=Math.atan2(px-a.x,pz-a.z);
       villains.push(n);
@@ -6067,7 +6425,7 @@ const Cine=(()=>{
         ev:[[.12,boom(-19,5,-35)],[.38,boom(18,7,-44)],[.72,boom(2,15,-52)]]},
       {d:3.2,fov:42,cam:orb(()=>V(px,5,pz-31),25,17,-.9,.7,5,12,5),
         say:["MAGNAR","A resistência acabou. Esta cidade agora pertence a nós.","#ff654f"],
-        run(w){for(const n of villains){const g=n.group;g.position.x+=(px-g.position.x)*Math.min(1,w*.08);g.position.z+=(pz-18-g.position.z)*Math.min(1,w*.08);}}},
+        run(w){for(const n of villains){const g=n.group;g.position.x+=(px-g.position.x)*Math.min(1,w*.08);g.position.z+=(pz-18-g.position.z)*Math.min(1,w*.08);pushOut(g.position,0,0,raioChefe(n),2);}}},
       {d:2.8,fov:46,card:["A CIDADE CAIU","Os vilões dominaram a região"],
         cam:orb(()=>V(px,8,pz-28),18,34,.4,1.5,4,16,4),
         ev:[[.18,boom(-10,10,-38)],[.48,boom(14,6,-30)],[.78,boom(0,18,-48)]]}
@@ -6082,9 +6440,12 @@ const Cine=(()=>{
     if(active)return false;
     const mission=MISSIONS[index],type=mission.boss,px=player.position.x,pz=player.position.z;
     const n=createNPC(px+42,pz-34,0,type);
+    const ini=pontoLivre(px,pz,54,Math.atan2(42,-34),raioChefe(n));
+    n.group.position.x=ini.x;n.group.position.z=ini.z;
     n.group.visible=true;
     n.group.position.y=0;
-    const target=V(px+13,0,pz-10);
+    const dl=Math.hypot(ini.x-px,ini.z-pz)||1,perto=Math.min(16,dl);
+    const target=V(px+(ini.x-px)/dl*perto,0,pz+(ini.z-pz)/dl*perto);
     const clean=()=>{if(n.group.parent)removeNPC(n);};
     const ok=play([
       {d:2.7,fov:58,blend:.4,card:["ALERTA NA CIDADE","Uma presença hostil se aproxima"],
@@ -6180,7 +6541,7 @@ function retryFromGameOver(){
   clearPickups();
   playerHealth=100;isPlayerDown=false;deathT=0;gameOverShown=false;deathCineStarted=false;
   mode=MODE.ROBOT;robot.visible=true;human.visible=false;flying=false;
-  armorHintEl.classList.toggle("visible",selectedChar==="celeste");
+  armorHintEl.classList.toggle("visible",podeSairDaArmadura());
   resetRobotTransformPose();
   ammo=MAGAZINE_SIZE;isReloading=false;reloadTimer=0;
   weaponHeat=0;weaponOverheated=false;heatWarningActive=false;shotCooldown=0;
@@ -6244,7 +6605,7 @@ playBtn.addEventListener("click",()=>{
   canvasEl.classList.add("game-started");document.body.classList.add("playing");
   hudEl.classList.add("visible");
   soundToggleEl.classList.add("visible");
-  armorHintEl.classList.toggle("visible",selectedChar==="celeste");
+  armorHintEl.classList.toggle("visible",podeSairDaArmadura());
 
   player.visible=false;
 
