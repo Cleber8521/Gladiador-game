@@ -8246,10 +8246,34 @@ function csOctopus(){
 function csOctoUpd(o,t){for(const q of o.userData.tent){const r=3+q.j*2.3,sw=Math.sin(t*2.2+q.j*.7+q.a*2)*1.6;
   q.m.position.set(Math.cos(q.a)*r+sw*.5,Math.max(1.3,8.6-q.j*1.25+Math.sin(t*3+q.a+q.j)*.7),Math.sin(q.a)*r+sw*.5);}}
 function csShip(){
-  const g=new THREE.Group(),L=new THREE.Group(),R=new THREE.Group(),hull=0x4a6a9a;
-  csSlab(L,14,8,9,-7,0,0,hull);csSlab(L,6,.6,22,-6,-1,0,0x35507a);csSlab(L,1.2,5,5,-14.4,0,0,0xff8a20,0xff6a00);
-  csSlab(R,14,8,9,7,0,0,hull);csSlab(R,6,.6,22,6,-1,0,0x35507a);
-  const nose=new THREE.Mesh(new THREE.ConeGeometry(4.6,9,4),csMat(0x35507a));nose.rotation.z=-Math.PI/2;nose.rotation.x=Math.PI/4;nose.position.x=18.4;R.add(nose);
+  const g=new THREE.Group(),L=new THREE.Group(),R=new THREE.Group(),hull=0x4a6a9a,dk=0x35507a,nv=0x1f3050,glass=0x7fe8ff,OR=0xff8a20,ORE=0xff6a00;
+  const cyl=(p,rt,rb,h,x,y,z,c,e=0,rz=Math.PI/2)=>{const m=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,14),csMat(c,e));m.position.set(x,y,z);m.rotation.z=rz;p.add(m);return m;};
+  csSlab(L,14,8,9,-7,0,0,hull);csSlab(R,14,8,9,7,0,0,hull);
+  for(const [P,cx] of [[L,-7],[R,7]]){
+    csSlab(P,13,1.4,7,cx,-4.6,0,nv);                 /* quilha */
+    csSlab(P,12,.5,8,cx,4.2,0,dk);                   /* placa superior */
+    csSlab(P,.25,8.15,9.15,cx-3.6,0,0,nv);csSlab(P,.25,8.15,9.15,cx+3.6,0,0,nv); /* linhas de painel */
+    for(const s of [-1,1]){
+      csSlab(P,13.4,.55,.3,cx,2.2,s*4.6,OR,ORE);     /* faixa laranja */
+      csSlab(P,13.4,.3,.3,cx,1.4,s*4.6,0xe8f0ff,0x405060);
+      for(let i=0;i<4;i++)csSlab(P,1.6,1.1,.3,cx-4.6+i*3.1,-.6,s*4.6,glass,0x2090b0); /* janelas */
+      const w=csSlab(P,8,.6,9,cx-1,-1.6,s*8.6,dk);w.rotation.y=-s*.35; /* asa */
+      csSlab(P,5,.25,.4,cx-2.6,-1.25,s*9.6,OR,ORE).rotation.y=-s*.35;
+      csSlab(P,.9,.9,.9,cx-2.5,-1.6,s*12.9,s>0?0x40ff60:0xff3030,s>0?0x20c040:0xc01010); /* luz de ponta */
+    }
+  }
+  /* popa: bicos de propulsão, deriva e antena */
+  csSlab(L,1.2,5,5,-14.4,0,0,OR,ORE);
+  for(const s of [-1,1]){cyl(L,1.7,2,3,-15.4,-.6,s*2.8,nv);cyl(L,1.3,1.3,.5,-17,-.6,s*2.8,0xffd060,ORE);cyl(L,.5,.5,3,-10,1.8,s*5.2,dk);}
+  csSlab(L,6,5,.7,-11,6.5,0,dk);csSlab(L,2.2,.8,.9,-13.4,8.8,0,OR,ORE);
+  cyl(L,.12,.12,3.5,-4,5.8,2,0xcfd8e8,0,0);csSlab(L,.5,.5,.5,-4,7.6,2,0xff3030,0xc01010);
+  /* proa: cabine de vidro, canhões e ponta luminosa */
+  csSlab(R,6.4,.4,5.8,9.5,4.6,0,dk);csSlab(R,5.6,1.8,5,9.8,5.5,0,glass,0x2090b0);csSlab(R,3,.4,5,13,5.2,0,dk);
+  const nose=new THREE.Mesh(new THREE.ConeGeometry(4.6,9,4),csMat(dk));nose.rotation.z=-Math.PI/2;nose.rotation.x=Math.PI/4;nose.position.x=18.4;R.add(nose);
+  csSlab(R,.9,.9,.9,22.6,0,0,OR,ORE);
+  for(const s of [-1,1]){cyl(R,.4,.4,5,15,-3.4,s*2.6,0x2a3a58);cyl(R,.55,.55,.6,17.6,-3.4,s*2.6,0xffd060,ORE);}
+  /* faces do corte: ficam escondidas até a nave se partir */
+  csSlab(L,.08,7,8,.04,0,0,OR,ORE);csSlab(R,.08,7,8,-.04,0,0,nv,0x401000);
   g.add(L,R);g.userData={L,R};return g;}
 
 /* ---- modelos próprios: soldado azul, mensageiro amarelo e gladiador de bronze ---- */
