@@ -10800,7 +10800,7 @@ function beginOnline(){
     else{setCharacter(p.ch);a=cloneCurrentCharacter();const nodes=[];a.g.traverse(o=>nodes.push(o));a.robot=nodes[cloneNodeIndex(robot)];}
     a.phase=0;a.swing=0;
     const tag=makeTag(p.name);tag.position.set(0,HH+1.2,0);a.g.add(tag);
-    a.g.visible=true;scene.add(a.g);p.av=a;
+    a.g.userData.isWorldCharacterActor=false;a.g.userData.isNetAvatar=true;a.g.visible=true;scene.add(a.g);p.av=a;
   }
   setCharacter(myCh);createWorldCharacterActors();
   $("mm").style.display="none";P.classList.remove("on");menuOverlay.style.display="none";
@@ -10827,6 +10827,7 @@ function netLoop(now){
   for(const p of N.players.values()){
     if(p.pid===N.me.pid||!p.av||!p.tgt)continue;
     const a=p.av,g=a.g,t=p.tgt;
+    if(g.parent!==scene)scene.add(g);g.visible=true;
     if(!a.init){g.position.set(t.x,t.y,t.z);a.init=true;}
     const px=g.position.x,pz=g.position.z,k=Math.min(1,dt*12);
     g.position.x+=(t.x-g.position.x)*k;g.position.z+=(t.z-g.position.z)*k;g.position.y+=(t.y-g.position.y)*k;
